@@ -1,0 +1,44 @@
+// All persisted accounting amounts use integer minor units (UAH kopiykas).
+export const SCHEMA=1;
+export const GROUPS=['Необходимое','Желания','Накопления'];
+export const uid=()=>globalThis.crypto?.randomUUID?.()??`${Date.now()}-${Math.random().toString(36).slice(2)}`;
+export const minor=v=>{const n=Number(String(v).replace(/\s/g,'').replace(',','.'));if(!Number.isFinite(n)||Math.abs(n)>1e11)throw Error('Некорректная сумма');return Math.round(n*100)};
+export const localDay=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+export const monthOf=date=>date.slice(0,7);
+export const daysInMonth=month=>{const [y,m]=month.split('-').map(Number);return new Date(y,m,0).getDate()};
+export function initialState(date=localDay()) {
+ const cat=(id,name,group,section='',extra={})=>({id,name,group,section,spent:0,budget:0,target:0,details:[],...extra});
+ const cats=[cat('food','Продукты',0,'',{food:{daily:10000,people:2,extra:0,period:3}}),...['Жильё','Телефоны','iCloud','Duolingo','Spotify','Интернет','Проезд'].map((n,i)=>cat('u'+i,n,0,'Коммунальные / подписки')),...['Мелкие расходы','Я','Катя'].map((n,i)=>cat('h'+i,n,0,'Уход / гигиена')), ...['Мелкие расходы','Ребёнок','Одежда','Здоровье','Подарки'].map((n,i)=>cat('n'+i,n,0,'Другое необходимое')),cat('w0','Без категории',1),cat('s0','Без категории',2)];
+ // No personal financial figures are shipped in the hosted code. Food plan starts at zero until configured.
+ cats[0].food.daily=0;
+ const state={schema:SCHEMA,settings:{primary:'UAH',secondary:'USD',workingDate:null},storages:[{id:'black',name:'Чёрная',bankId:null},{id:'white',name:'Белая',bankId:null},{id:'cash',name:'Наличные',bankId:null}],buffer:{amount:0,separate:false},savings:[],months:{},rates:{date:null,values:{UAH:1}},lastRefresh:null,created:date};
+ state.months[monthOf(date)]={balances:{black:0,white:0,cash:0},income:[],cats,allocations:[]};return state;
+}
+export const dayOf=s=>s.settings.workingDate||localDay();
+export function month(s,date=dayOf(s)){
+ const key=monthOf(date);if(s.months[key])return s.months[key];
+ const previous=Object.keys(s.months).sort().filter(k=>k<key).at(-1);const source=previous?s.months[previous]:initialState(date).months[key];
+ // Recurring income and category plans carry; expenses, received flags and working balances reset.
+ s.months[key]={balances:Object.fromEntries(s.storages.map(x=>[x.id,0])),income:source.income.filter(x=>x.recurring).map(x=>({...x,id:uid(),date:`${key}-${String(Math.min(Number(x.date.slice(-2)),daysInMonth(key))).padStart(2,'0')}`,received:false})),cats:source.cats.map(x=>({...x,spent:0,details:[]})),allocations:[]};return s.months[key];
+}
+export function budgetFor(c,key){return c.food?c.food.daily*c.food.people*daysInMonth(key)+c.food.extra:c.budget}
+export const spentFor=c=>c.spent+c.details.reduce((a,b)=>a+b.amount,0);
+export function calculate(s,date=dayOf(s)){
+ const key=monthOf(date),m=month(s,date),planned=m.income.reduce((a,x)=>a+x.amount,0),received=m.income.filter(x=>x.received).reduce((a,x)=>a+x.amount,0);
+ const groups=GROUPS.map((name,id)=>{const list=m.cats.filter(x=>x.group===id);return {id,name,spent:list.reduce((a,x)=>a+spentFor(x),0),total:list.reduce((a,x)=>a+budgetFor(x,key),0),target:list.reduce((a,x)=>a+x.target,0)}});
+ // C15 in the sheet is residual plan, not a separately assigned target.
+ groups[2].total=planned-groups[0].total-groups[1].total;
+ for(const g of groups){g.left=g.total-g.spent;g.percent=planned?g.total/planned*100:null;g.planDifference=g.target-g.total}
+ const expenses=groups.reduce((a,x)=>a+x.spent,0),fact=s.storages.reduce((a,x)=>a+(m.balances[x.id]||0),0)+(s.buffer.separate?s.buffer.amount:0),expected=received+s.buffer.amount-expenses;
+ return {key,m,planned,received,remainingIncome:planned-received,expenses,fact,expected,difference:fact-expected,groups,monthEndWithBuffer:groups[2].left+s.buffer.amount,monthEndOutsideBuffer:groups[2].left};
+}
+export function incomeGroups(list,by='source') {const map=new Map();for(const x of list){const k=x[by]||'Прочее';const a=map.get(k)||{name:k,total:0,received:0,rows:[]};a.total+=x.amount;if(x.received)a.received+=x.amount;a.rows.push(x);map.set(k,a)}return [...map.values()].map(x=>({...x,left:x.total-x.received}));}
+export function distribute(s,entries,expectedDifference,date=dayOf(s)) {
+ const c=calculate(s,date);if(c.difference!==expectedDifference)throw Error('Разница изменилась. Проверьте распределение заново.');if(expectedDifference>=0)throw Error('Распределение применяется к неучтённому расходу.');
+ const total=entries.reduce((a,x)=>a+x.amount,0);if(!Number.isSafeInteger(total)||total<=0||total>-expectedDifference)throw Error('Сумма распределения должна быть не больше расхода.');if(entries.some(e=>!Number.isSafeInteger(e.amount)||e.amount<=0||!c.m.cats.some(x=>x.id===e.categoryId)))throw Error('Проверьте суммы и категории.');
+ const id=uid();for(const x of entries){const item=c.m.cats.find(y=>y.id===x.categoryId);item.details.push({id:uid(),date,amount:x.amount,note:'Сверка баланса',allocationId:id});}c.m.allocations.push({id,date,base:expectedDifference,entries:structuredClone(entries)});return calculate(s,date).difference;
+}
+export function undoAllocation(s,date=dayOf(s)){const m=month(s,date),a=m.allocations.pop();if(!a)return false;for(const c of m.cats)c.details=c.details.filter(x=>x.allocationId!==a.id);return true}
+export function moneyIn(value,from,to,rates){if(from===to)return value/100;const a=rates.values[from],b=rates.values[to];return a>0&&b>0?value/100*a/b:null;}
+export function savingsTotal(s,code){let sum=0;for(const block of s.savings){const n=moneyIn(block.entries.reduce((a,x)=>a+x.amount,0),block.currency,code,s.rates);if(n===null)return null;sum+=n}return sum;}
+export function validate(s){if(!s||s.schema!==SCHEMA||!s.settings||!s.buffer||!Array.isArray(s.storages)||s.storages.length!==3||!s.months||!Array.isArray(s.savings)||!s.rates?.values)throw Error('Неподдерживаемый формат базы');if(!Object.keys(s.months).length)throw Error('Пустая база');return s}
