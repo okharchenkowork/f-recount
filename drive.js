@@ -81,7 +81,7 @@ export function decideSync({heads,byRev},base,dirty,pending=null){
 }
 
 export class GoogleDrive {
- constructor(token,fetcher=globalThis.fetch){this.token=token;this.fetcher=fetcher;}
+ constructor(token,fetcher=globalThis.fetch.bind(globalThis)){this.token=token;this.fetcher=fetcher;}
  close(){this.token=''}
  async request(url,opts={}){
   if(!this.token)throw Error('Подключите Google заново.');
