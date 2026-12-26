@@ -1,0 +1,122 @@
+import {uid,validate,initialState} from './finance.js';
+
+// Public OAuth Client ID only. Never place a client secret or access token here.
+export const GOOGLE_CLIENT_ID = '271882402980-ed3949bj1kg8pn625a879slb595fqd4h.apps.googleusercontent.com';
+export const DRIVE_SCOPE='https://www.googleapis.com/auth/drive.appdata';
+const FILE_NAME='F.Recount.snapshot.json';
+const API='https://www.googleapis.com/drive/v3';
+const UPLOAD='https://www.googleapis.com/upload/drive/v3/files';
+const MAX_BYTES=4_000_000;
+const revPattern=/^[a-zA-Z0-9_-]{8,80}$/;
+const revisionOk=r=>typeof r==='string'&&revPattern.test(r);
+
+// A fresh browser should pull an existing cloud copy; a legacy local ledger
+// must never be silently replaced simply because its old sync flag is clean.
+export function hasLocalEdits(state){
+ const defaults=initialState(state.created||Object.keys(state.months).sort()[0]+'-01');
+ const keys=['settings','storages','buffer','savings'];
+ if(keys.some(k=>JSON.stringify(state[k])!==JSON.stringify(defaults[k])))return true;
+ const empty=Object.values(defaults.months)[0];
+ return Object.values(state.months).some(m=>JSON.stringify(m)!==JSON.stringify(empty));
+}
+
+export function isSameAccount(expected,actual){return !expected||expected===actual;}
+
+export function authorizeGoogle(clientId=GOOGLE_CLIENT_ID, google=globalThis.google){
+ if(!clientId) return Promise.reject(new Error('Вход Google пока не настроен разработчиком.'));
+ if(!google?.accounts?.oauth2) return Promise.reject(new Error('Google ещё загружается. Попробуйте снова.'));
+ return new Promise((resolve,reject)=>{
+  let settled=false;
+  const done=(v,err=false)=>{if(settled)return;settled=true;err?reject(v):resolve(v)};
+  try{
+   const client=google.accounts.oauth2.initTokenClient({
+    client_id:clientId,scope:DRIVE_SCOPE,include_granted_scopes:false,
+    callback:r=>{if(r.error||!r.access_token||!String(r.scope||'').split(' ').includes(DRIVE_SCOPE))return done(new Error('Разрешение Google Drive не получено.'),true);
+     done({token:r.access_token,expiresAt:Date.now()+Number(r.expires_in||3600)*1000-30000})},
+    error_callback:()=>done(new Error('Вход в Google не завершён. Разрешите окно входа и повторите.'),true)
+   });
+   client.requestAccessToken({prompt:'select_account'});
+  }catch{done(new Error('Не удалось открыть авторизацию Google.'),true)}
+ });
+}
+
+export function makeSnapshot(state,parents=[],revision=uid(),created=new Date().toISOString()){
+ if(!revisionOk(revision)||!Array.isArray(parents)||parents.some(p=>!revisionOk(p)||p===revision)||new Set(parents).size!==parents.length||parents.length>20)throw Error('Некорректная версия базы');
+ // Explicit top-level schema; account access credentials are never stored in a snapshot.
+ const valid=validate(state);const data=structuredClone(Object.fromEntries(['schema','settings','storages','buffer','savings','months','rates','lastRefresh','created'].filter(k=>k in valid).map(k=>[k,valid[k]])));
+ const snapshot={format:1,revision,parents:[...parents],created,state:data};
+ if(new TextEncoder().encode(JSON.stringify(snapshot)).length>MAX_BYTES)throw Error('База слишком велика для этой тестовой версии.');
+ return snapshot;
+}
+export function parseSnapshot(raw,expected) {
+ if(!raw||raw.format!==1||!revisionOk(raw.revision)||raw.revision!==expected||!Array.isArray(raw.parents)||raw.parents.some(x=>!revisionOk(x))||raw.parents.includes(raw.revision))throw Error('Неподдерживаемая или повреждённая облачная копия.');
+ return {...raw,state:validate(raw.state)};
+}
+export function snapshotHeads(files) {
+ const byRev=new Map();
+ for(const f of files){
+  const p=f.appProperties||{};
+  if(!revisionOk(p.rev)||p.v!=='1')throw Error('Неизвестная версия файла в Google Drive. Запись остановлена.');
+  const parents=Object.keys(p).filter(k=>/^p\d+$/.test(k)).sort((a,b)=>Number(a.slice(1))-Number(b.slice(1))).map(k=>p[k]);
+  if(parents.some(x=>!revisionOk(x)||x===p.rev))throw Error('Повреждена история Google Drive.');
+  const r={id:f.id,revision:p.rev,parents,created:f.modifiedTime||''};
+  const old=byRev.get(r.revision);
+  if(old&&JSON.stringify(old.parents)!==JSON.stringify(r.parents))throw Error('Конфликт идентификаторов Google Drive.');
+  if(!old)byRev.set(r.revision,r);
+ }
+ const previous=new Set([...byRev.values()].flatMap(r=>r.parents));
+ const heads=[...byRev.values()].filter(r=>!previous.has(r.revision)).sort((a,b)=>b.created.localeCompare(a.created)||a.revision.localeCompare(b.revision));
+ if(byRev.size&&!heads.length)throw Error('Повреждена история Google Drive.');
+ return {heads,byRev};
+}
+export function decideSync({heads,byRev},base,dirty,pending=null){
+ if(pending&&byRev.has(pending.revision))return 'recover';
+ if(heads.length>1)return 'conflict';
+ if(!heads.length)return base?'missing':'push';
+ const head=heads[0];
+ if(head.revision===base)return dirty?'push':'same';
+ if(base&& !byRev.has(base))return 'conflict';
+ return dirty?'conflict':'pull';
+}
+
+export class GoogleDrive {
+ constructor(token,fetcher=globalThis.fetch){this.token=token;this.fetcher=fetcher;}
+ close(){this.token=''}
+ async request(url,opts={}){
+  if(!this.token)throw Error('Подключите Google заново.');
+  const res=await this.fetcher(url,{...opts,headers:{Authorization:'Bearer '+this.token,...opts.headers},cache:'no-store',credentials:'omit'});
+  if(!res.ok){
+   if(res.status===401){this.close();const e=new Error('Сессия Google истекла. Подключитесь снова.');e.code='GOOGLE_EXPIRED';throw e}
+   throw Error('Google Drive: HTTP '+res.status+'. Данные на устройстве сохранены.');
+  }
+  return res.json();
+ }
+ async account(){
+  const a=await this.request(API+'/about?fields=user(permissionId,displayName,emailAddress)');
+  if(!a.user?.permissionId)throw Error('Не удалось определить аккаунт Google.');
+  return {id:a.user.permissionId,label:a.user.emailAddress||a.user.displayName||'Google'};
+ }
+ async list(){
+  let pageToken='',files=[];
+  do{
+   const p=new URLSearchParams({spaces:'appDataFolder',q:"name = '"+FILE_NAME+"'",fields:'nextPageToken,files(id,modifiedTime,appProperties)',pageSize:'1000'});
+   if(pageToken)p.set('pageToken',pageToken);
+   const r=await this.request(API+'/files?'+p);files.push(...(r.files||[]));pageToken=r.nextPageToken||'';
+  }while(pageToken);
+  return snapshotHeads(files);
+ }
+ async read(ref){
+  const raw=await this.request(API+'/files/'+encodeURIComponent(ref.id)+'?alt=media');
+  const doc=parseSnapshot(raw,ref.revision);
+  if(JSON.stringify(doc.parents)!==JSON.stringify(ref.parents))throw Error('Несогласованная история облачной базы.');
+  return doc;
+ }
+ async write(snapshot){
+  parseSnapshot(snapshot,snapshot.revision);
+  const appProperties={v:'1',rev:snapshot.revision,...Object.fromEntries(snapshot.parents.map((p,i)=>['p'+i,p]))};
+  const metadata={name:FILE_NAME,parents:['appDataFolder'],mimeType:'application/json',appProperties};
+  const boundary='frecount_'+uid().replace(/[^a-zA-Z0-9]/g,'');
+  const body=['--'+boundary,'Content-Type: application/json; charset=UTF-8','',JSON.stringify(metadata),'--'+boundary,'Content-Type: application/json; charset=UTF-8','',JSON.stringify(snapshot),'--'+boundary+'--',''].join('\r\n');
+  return this.request(UPLOAD+'?uploadType=multipart&fields=id,appProperties',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body});
+ }
+}
