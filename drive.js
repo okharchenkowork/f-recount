@@ -6,6 +6,7 @@ export const DRIVE_SCOPE='https://www.googleapis.com/auth/drive.appdata';
 const FILE_NAME='F.Recount.snapshot.json';
 const API='https://www.googleapis.com/drive/v3';
 const UPLOAD='https://www.googleapis.com/upload/drive/v3/files';
+const hasDriveScope=scope=>String(scope||'').split(/\s+/).some(x=>x===DRIVE_SCOPE||x==='https://www.googleapis.com/auth/drive.appfolder');
 const MAX_BYTES=4_000_000;
 const revPattern=/^[a-zA-Z0-9_-]{8,80}$/;
 const revisionOk=r=>typeof r==='string'&&revPattern.test(r);
@@ -31,9 +32,9 @@ export function authorizeGoogle(clientId=GOOGLE_CLIENT_ID, google=globalThis.goo
   try{
    const client=google.accounts.oauth2.initTokenClient({
     client_id:clientId,scope:DRIVE_SCOPE,include_granted_scopes:false,
-    callback:r=>{if(r.error||!r.access_token||!String(r.scope||'').split(' ').includes(DRIVE_SCOPE))return done(new Error('Разрешение Google Drive не получено.'),true);
+    callback:r=>{if(r.error||!r.access_token||!hasDriveScope(r.scope))return done(new Error('Разрешение Google Drive не получено'+(r.error&&/^[a-z_]+$/.test(r.error)?': '+r.error:!r.access_token?' (нет ответа сессии)':' (не возвращено разрешение appdata)')+'.'),true);
      done({token:r.access_token,expiresAt:Date.now()+Number(r.expires_in||3600)*1000-30000})},
-    error_callback:()=>done(new Error('Вход в Google не завершён. Разрешите окно входа и повторите.'),true)
+    error_callback:r=>done(new Error('Вход Google не завершён'+(r?.type&&/^[a-z_]+$/.test(r.type)?': '+r.type:'')+'. Данные остались на устройстве.'),true)
    });
    client.requestAccessToken({prompt:'select_account'});
   }catch{done(new Error('Не удалось открыть авторизацию Google.'),true)}
