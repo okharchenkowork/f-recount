@@ -25,7 +25,7 @@ const cookie=(name,value,age)=>name+'='+value+'; Path=/; Secure; HttpOnly; SameS
 const readCookie=(r,name)=>{let result='';for(const part of (r.headers.get('Cookie')||'').split(';')){const p=part.trim();if(p.startsWith(name+'=')){if(result)return '';result=p.slice(name.length+1)}}return result};
 async function dbFirst(env,sql,...bind){return env.DB.prepare(sql).bind(...bind).first()}
 async function dbRun(env,sql,...bind){return env.DB.prepare(sql).bind(...bind).run()}
-function html(title,body){return new Response('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escape(title)+'</title><body><h1>'+escape(title)+'</h1>'+body+'</body></html>',{headers:{...opts,'Content-Type':'text/html;charset=utf-8','Content-Security-Policy':"default-src 'none'; style-src 'none'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'"}})}
+function html(title,body,headers={}){return new Response('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escape(title)+'</title><body><h1>'+escape(title)+'</h1>'+body+'</body></html>',{headers:{...opts,'Content-Type':'text/html;charset=utf-8','Content-Security-Policy':"default-src 'none'; style-src 'none'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'",...headers}})}
 export async function verifyTelegram(raw,botId,keyHex=TELEGRAM_KEY,time=now()){
  if(typeof raw!=='string'||raw.length>12000||!/^\d+$/.test(String(botId)))throw new HttpError(401,'telegram_auth');
  const p=new URLSearchParams(raw),entries=[...p];check(entries.length===new Set(entries.map(x=>x[0])).size,401,'telegram_auth');
@@ -59,13 +59,21 @@ async function start(req,env,input,auth){const mode=input.initData?'tg':'web';ch
  return {url:env.APP_ORIGIN+'/oauth/start?state='+state}
 }
 async function authorizePage(req,env,url){
- const state=url.searchParams.get('state');check(safeId(state),400,'flow_expired');const row=await dbFirst(env,'SELECT * FROM flows WHERE state_hash=? AND status=? AND expires>?',await sha(state),'new',now());check(row,400,'flow_expired');
- // Deliberate click in the normal browser prevents silent linking to an unknown Telegram account.
- return html('Подключение Google к F.Recount','<p>Подключение к '+(row.mode==='tg'?'Telegram '+escape(row.label):'этому браузеру')+'. Продолжите только если это ваш аккаунт.</p><form method="POST" action="/oauth/continue"><input type="hidden" name="state" value="'+escape(state)+'"><button>Войти через Google</button></form>');
+ const state=url.searchParams.get('state');check(safeId(state),400,'flow_expired');const h=await sha(state);
+ const row=await dbFirst(env,"SELECT * FROM flows WHERE state_hash=? AND status IN ('new','opened') AND expires>?",h,now());check(row,400,'flow_expired');
+ // Bind the flow to this browser before the consent form. In a privacy-focused
+ // browser Origin can be null on a form navigation; the cookie and state still bind it.
+ const nonce=random();
+ const result=await dbRun(env,"UPDATE flows SET cookie_hash=?,status='opened' WHERE state_hash=? AND status IN ('new','opened') AND expires>?",await sha(nonce),h,now());
+ check(result.meta?.changes===1,409,'flow_expired');
+ return html('Подключение Google к F.Recount','<p>Подключение к '+(row.mode==='tg'?'Telegram '+escape(row.label):'этому браузеру')+'. Продолжите только если это ваш аккаунт.</p><form method="POST" action="/oauth/continue"><input type="hidden" name="state" value="'+escape(state)+'"><button>Войти через Google</button></form>',{'Set-Cookie':cookie('__Host-frflow',nonce,flowTtl),'Referrer-Policy':'same-origin'});
 }
-async function continueFlow(req,env){check(req.headers.get('Origin')===env.APP_ORIGIN,403,'origin');const form=await req.formData();const state=form.get('state');check(safeId(state),400,'flow_expired');const nonce=random(),h=await sha(state);
- const row=await dbFirst(env,'SELECT * FROM flows WHERE state_hash=? AND status=? AND expires>?',h,'new',now());check(row,400,'flow_expired');
- const updated=await dbRun(env,'UPDATE flows SET cookie_hash=?,status=? WHERE state_hash=? AND status=?',await sha(nonce),'started',h,'new');check(updated.meta?.changes===1,409,'flow_expired');
+async function continueFlow(req,env){
+ const origin=req.headers.get('Origin'),site=req.headers.get('Sec-Fetch-Site');
+ check(origin===env.APP_ORIGIN||((origin===null||origin==='null')&&site==='same-origin'),403,'origin');
+ const form=await req.formData();const state=form.get('state'),nonce=readCookie(req,'__Host-frflow');check(safeId(state)&&safeId(nonce),400,'flow_expired');const h=await sha(state);
+ const row=await dbFirst(env,'SELECT * FROM flows WHERE state_hash=? AND status=? AND expires>?',h,'opened',now());check(row&&row.cookie_hash===await sha(nonce),400,'flow_expired');
+ const updated=await dbRun(env,'UPDATE flows SET status=? WHERE state_hash=? AND status=? AND cookie_hash=?','started',h,'opened',row.cookie_hash);check(updated.meta?.changes===1,409,'flow_expired');
  const params=new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:env.APP_ORIGIN+'/oauth/callback',response_type:'code',scope:SCOPE,access_type:'offline',prompt:'consent select_account',include_granted_scopes:'false',state,code_challenge:await sha(row.verifier),code_challenge_method:'S256'});
  return redirect(AUTH_URL+'?'+params,{'Set-Cookie':cookie('__Host-frflow',nonce,flowTtl)});
 }
