@@ -1,13 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {MonoClient,normalizeAccounts,applyBankBalances,bankRefreshAllowed,MONO_URL} from '../mono.js';
+import {MonoClient,normalizeAccounts,applyBankBalances,bankRefreshAllowed,validateCardMapping,monoMenuMode,MONO_URL} from '../mono.js';
 import {GoogleDrive,makeSnapshot} from '../drive.js';
 import {initialState,calculate} from '../finance.js';
 const fake='fixture-not-a-real-bank-token';
 const clientInfo={name:'not retained',accounts:[{id:'debit',type:'white',currencyCode:980,balance:13500,creditLimit:0,maskedPan:['1234****5678'],iban:'not retained'},{id:'credit',type:'black',currencyCode:980,balance:1234567,creditLimit:1000000},{id:'usd',type:'white',currencyCode:840,balance:5000,creditLimit:0},{id:'negative',type:'black',currencyCode:980,balance:500,creditLimit:1000}],jars:[{id:'jar',currencyCode:980,balance:700,title:'Savings'}]};
 test('normalize minor units, exclude credit limit, retain only needed fields',()=>{
  const a=normalizeAccounts(clientInfo);
- assert.equal(a[0].balance,13500);assert.equal(a[1].balance,234567);assert.equal(a[3].balance,-500);assert.equal(a[4].balance,700);assert.equal(a[0].name,'Белая • 5678');assert.deepEqual(Object.keys(a[0]).sort(),['balance','creditLimit','currencyCode','id','name'].sort());
+ assert.equal(a[0].balance,13500);assert.equal(a[1].balance,234567);assert.equal(a[2].balance,-500);assert.equal(a.length,3);assert.ok(a.every(x=>x.currencyCode===980&&['white','black'].includes(x.type)));assert.equal(a[0].name,'Белая карта • 5678');assert.deepEqual(Object.keys(a[0]).sort(),['balance','creditLimit','currencyCode','id','name','type'].sort());
 });
 test('manual cash untouched, unconfirmed credit account blocked, confirmed imported',()=>{
  const s=initialState('2026-12-27');s.storages[0].bankId='credit';s.storages[1].bankId='debit';const m=calculate(s).m;m.balances.cash=500;
@@ -55,4 +55,15 @@ test('live bank balance is only applied to Today, not past or planning month',()
  assert.equal(bankRefreshAllowed(today,today,today),true);
  applyBankBalances(s.storages,current.balances,accounts);
  assert.equal(current.balances.black,13500);assert.equal(current.balances.cash,500);
+});
+
+test('token connection and card mapping are separate stages',()=>{
+ assert.equal(monoMenuMode(false,false,false),'google');assert.equal(monoMenuMode(true,false,true),'connect');
+ assert.equal(monoMenuMode(true,true,false),'connected');assert.equal(monoMenuMode(true,true,true),'mapping');
+});
+test('only one UAH white and one UAH black card can be mapped, other places manual',()=>{
+ const accounts=normalizeAccounts(clientInfo);
+ assert.ok(validateCardMapping(['debit','credit',''],accounts));assert.ok(validateCardMapping(['','','debit'],accounts));
+ assert.throws(()=>validateCardMapping(['debit','debit',''],accounts));assert.throws(()=>validateCardMapping(['credit','negative',''],accounts));
+ assert.throws(()=>validateCardMapping(['usd','',''],accounts));assert.throws(()=>validateCardMapping(['jar','',''],accounts));
 });

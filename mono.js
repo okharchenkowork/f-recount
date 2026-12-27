@@ -1,22 +1,30 @@
 // Only the documented personal client-info endpoint. No payments or statements.
 export const MONO_URL='https://api.monobank.ua/personal/client-info';
 const WAIT_MS=60000;
-const allowedTypes={black:'Чёрная',white:'Белая',platinum:'Platinum',iron:'Iron',fop:'ФОП',yellow:'Жёлтая',eAid:'єПідтримка'};
+const allowedTypes={black:'Чёрная карта',white:'Белая карта'};
 export function normalizeAccounts(raw){
- if(!Array.isArray(raw?.accounts)||!Array.isArray(raw?.jars))throw Error('Monobank вернул неожиданный формат');
+ if(!Array.isArray(raw?.accounts))throw Error('Monobank вернул неожиданный формат');
  const rows=[],ids=new Set();
- for(const [list,jar] of [[raw.accounts,false],[raw.jars,true]]){
-  for(const a of list){
-   if(typeof a?.id!=='string'||!a.id||ids.has(a.id)||!Number.isSafeInteger(a.balance)||!Number.isSafeInteger(a.currencyCode))continue;
-   const credit=jar?0:a.creditLimit;
-   if(!Number.isSafeInteger(credit)||credit<0||!Number.isSafeInteger(a.balance-credit))continue;
-   ids.add(a.id);
-   const end=String(a.maskedPan?.[0]||'').replace(/\D/g,'').slice(-4);
-   const name=jar?String(a.title||'Банка').slice(0,100):(allowedTypes[a.type]||'Счёт')+(end?' • '+end:'');
-   rows.push({id:a.id,name,currencyCode:a.currencyCode,balance:a.balance-credit,creditLimit:credit});
-  }
+ for(const a of raw.accounts){
+  if(a?.currencyCode!==980||!['black','white'].includes(a.type)||typeof a.id!=='string'||!a.id||ids.has(a.id)||!Number.isSafeInteger(a.balance))continue;
+  const credit=a.creditLimit;
+  if(!Number.isSafeInteger(credit)||credit<0||!Number.isSafeInteger(a.balance-credit))continue;
+  ids.add(a.id);
+  const end=String(a.maskedPan?.[0]||'').replace(/\D/g,'').slice(-4);
+  const name=allowedTypes[a.type]+(end?' • '+end:'');
+  rows.push({id:a.id,name,type:a.type,currencyCode:980,balance:a.balance-credit,creditLimit:credit});
  }
  return rows;
+}
+export function monoMenuMode(googleReady,connected,showMapping){
+ return !googleReady?'google':!connected?'connect':showMapping?'mapping':'connected';
+}
+export function validateCardMapping(ids,accounts){
+ const selected=ids.filter(Boolean);
+ const types=selected.map(id=>accounts.find(a=>a.id===id)?.type);
+ if(types.some(t=>!['white','black'].includes(t)))throw Error('Выберите гривневую белую или чёрную карту');
+ if(new Set(selected).size!==selected.length||new Set(types).size!==types.length)throw Error('Можно привязать не более одной карты каждого типа');
+ return true;
 }
 // Current bank balances must never be written into a historical or planning date.
 export function bankRefreshAllowed(workingDay,today,startedDay){return workingDay===today&&today===startedDay;}
