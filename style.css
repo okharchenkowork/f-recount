@@ -3,3 +3,5 @@
 /* Matched Monobank connection actions; keep their existing colors. */
 .modal .mono-controls{display:grid;grid-template-columns:1fr;gap:8px}
 .modal .mono-controls>button{width:100%;min-height:44px;padding:12px 18px;border-radius:15px;font-weight:700}
+
+.modal .mono-map-controls{gap:12px;margin-top:12px}
