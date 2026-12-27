@@ -4,6 +4,7 @@ import {uid,validate,initialState} from './finance.js';
 export const GOOGLE_CLIENT_ID = '271882402980-ed3949bj1kg8pn625a879slb595fqd4h.apps.googleusercontent.com';
 export const DRIVE_SCOPE='https://www.googleapis.com/auth/drive.appdata';
 const FILE_NAME='F.Recount.snapshot.json';
+const BANK_FILE='F.Recount.monobank.json';
 const API='https://www.googleapis.com/drive/v3';
 const UPLOAD='https://www.googleapis.com/upload/drive/v3/files';
 const hasDriveScope=scope=>String(scope||'').split(/\s+/).some(x=>x===DRIVE_SCOPE||x==='https://www.googleapis.com/auth/drive.appfolder');
@@ -90,7 +91,44 @@ export class GoogleDrive {
    if(res.status===401){this.close();const e=new Error('Сессия Google истекла. Подключитесь снова.');e.code='GOOGLE_EXPIRED';throw e}
    throw Error('Google Drive: HTTP '+res.status+'. Данные на устройстве сохранены.');
   }
-  return res.json();
+  return res.status===204?null:res.json();
+ }
+ // The bank credential is a separate, non-shareable appData file, never part of ledger snapshots or exports.
+ async bankFiles(){
+  let pageToken='',files=[];
+  do{
+   const p=new URLSearchParams({spaces:'appDataFolder',q:"name = '"+BANK_FILE+"' and trashed = false",fields:'nextPageToken,files(id)',pageSize:'1000'});
+   if(pageToken)p.set('pageToken',pageToken);
+   const r=await this.request(API+'/files?'+p);files.push(...(r.files||[]));pageToken=r.nextPageToken||'';
+  }while(pageToken);
+  return files;
+ }
+ async readBankToken(){
+  const files=await this.bankFiles();
+  if(!files.length)return null;
+  if(files.length!==1)throw Error('Найдено несколько файлов Monobank. Отключите и подключите токен заново.');
+  const doc=await this.request(API+'/files/'+encodeURIComponent(files[0].id)+'?alt=media');
+  if(doc?.format!==1||typeof doc.token!=='string'||!doc.token||doc.token.length>512)throw Error('Файл Monobank повреждён.');
+  return doc.token;
+ }
+ async writeBankToken(token){
+  if(typeof token!=='string'||!token||token.length>512)throw Error('Некорректный токен Monobank');
+  const files=await this.bankFiles();
+  if(files.length>1)throw Error('Найдено несколько файлов Monobank. Отключите и подключите токен заново.');
+  const doc=JSON.stringify({format:1,token});
+  if(files.length===1){
+   await this.request(UPLOAD+'/'+encodeURIComponent(files[0].id)+'?uploadType=media&fields=id',{method:'PATCH',headers:{'Content-Type':'application/json'},body:doc});
+  }else{
+   const boundary='frecount_bank_'+uid().replace(/[^a-zA-Z0-9]/g,'');
+   const metadata={name:BANK_FILE,parents:['appDataFolder'],mimeType:'application/json'};
+   const body=['--'+boundary,'Content-Type: application/json; charset=UTF-8','',JSON.stringify(metadata),'--'+boundary,'Content-Type: application/json; charset=UTF-8','',doc,'--'+boundary+'--',''].join('\r\n');
+   await this.request(UPLOAD+'?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body});
+  }
+  if(await this.readBankToken()!==token)throw Error('Google Drive не подтвердил сохранение токена.');
+ }
+ async deleteBankToken(){
+  for(const f of await this.bankFiles())await this.request(API+'/files/'+encodeURIComponent(f.id),{method:'DELETE'});
+  if((await this.bankFiles()).length)throw Error('Google Drive не подтвердил удаление токена.');
  }
  async account(){
   const a=await this.request(API+'/about?fields=user(permissionId,displayName,emailAddress)');

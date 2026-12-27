@@ -15,3 +15,7 @@ The `cloudflare-auth` branch is the production deployment source. The previous G
 
 ## Security
 OAuth client secrets and encryption keys belong only in protected runtime settings, never source, browser storage, logs, or repository files. Authorization is limited to app-specific Drive files. Do not enter real financial records before end-to-end validation, including restore and conflict recovery.
+
+
+## Monobank personal integration (v0.4)
+The client calls only the official personal client-info endpoint directly, never through the Worker. A separate private Drive appData file stores the personal bank credential as requested (no extra app-level encryption). Do not put actual tokens in fixtures, source, logs or the ledger. Google access and application deployment security remain essential. The account chooser uses UAH accounts; credit-limit accounts require user verification of own funds before automatic updates. Local rate limiting is supplemented by the bank response; a cached response does not advance the refresh time. Real Telegram and cross-device testing require an owner-provided token entered privately in the app.
