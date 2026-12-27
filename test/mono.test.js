@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {MonoClient,normalizeAccounts,applyBankBalances,MONO_URL} from '../mono.js';
+import {MonoClient,normalizeAccounts,applyBankBalances,bankRefreshAllowed,MONO_URL} from '../mono.js';
 import {GoogleDrive,makeSnapshot} from '../drive.js';
 import {initialState,calculate} from '../finance.js';
 const fake='fixture-not-a-real-bank-token';
@@ -40,4 +40,19 @@ test('credential isolated in private Drive file, round trip to second client, de
  await second.writeBankToken('replacement-fixture');assert.equal(records.size,1);assert.equal(await first.readBankToken(),'replacement-fixture');
  const snapshot=makeSnapshot(initialState('2026-12-27'),[],'fixture-rev1');assert.ok(!JSON.stringify(snapshot).includes(fake));assert.ok(!JSON.stringify(snapshot).includes('monobank'));
  await second.deleteBankToken();assert.equal(await first.readBankToken(),null);
+});
+
+test('live bank balance is only applied to Today, not past or planning month',()=>{
+ const today='2026-12-31',s=initialState(today);s.storages[0].bankId='debit';const current=calculate(s,today).m;current.balances.black=900;current.balances.cash=500;
+ const accounts=normalizeAccounts(clientInfo);
+ for(const date of ['2027-01-01','2026-11-01']){
+  s.settings.workingDate=date;const other=calculate(s,date).m;
+  if(bankRefreshAllowed(date,today,today))applyBankBalances(s.storages,other.balances,accounts);
+  assert.equal(other.balances.black,0);assert.equal(current.balances.black,900);assert.equal(current.balances.cash,500);
+ }
+ assert.equal(bankRefreshAllowed('2027-01-01','2027-01-01',today),false);
+ s.settings.workingDate=null;
+ assert.equal(bankRefreshAllowed(today,today,today),true);
+ applyBankBalances(s.storages,current.balances,accounts);
+ assert.equal(current.balances.black,13500);assert.equal(current.balances.cash,500);
 });

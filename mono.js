@@ -18,6 +18,8 @@ export function normalizeAccounts(raw){
  }
  return rows;
 }
+// Current bank balances must never be written into a historical or planning date.
+export function bankRefreshAllowed(workingDay,today,startedDay){return workingDay===today&&today===startedDay;}
 export function applyBankBalances(storages,balances,accounts){
  let changed=false;const errors=[];
  for(const s of storages){

@@ -1,5 +1,5 @@
 import {initialState,validate,calculate,month,monthOf,dayOf,localDay,minor,uid,budgetFor,spentFor,incomeGroups,distribute,undoAllocation,moneyIn,savingsTotal,daysInMonth,GROUPS} from './finance.js';
-import {MonoClient,applyBankBalances} from './mono.js';
+import {MonoClient,applyBankBalances,bankRefreshAllowed} from './mono.js';
 import {GoogleDrive,makeSnapshot,decideSync,hasLocalEdits,isSameAccount} from './drive.js';
 import {ServerAuth} from './auth.js';
 const $=s=>document.querySelector(s),app=$('#app'),nav=$('#nav'),overlay=$('#overlay'),modal=overlay.querySelector('.modal'),toastNode=$('#toast');
@@ -153,13 +153,14 @@ async function resolveConflict(useLocal){
  }finally{syncing=false;render()}
 }
 async function updateRates(){const requested=dayOf(state).replaceAll('-','');if(state.rates.date===dayOf(state))return;const latest=dayOf(state)>localDay()?localDay().replaceAll('-',''):requested;const url='https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?date='+latest+'&json';try{let r=await fetch(url,{signal:AbortSignal.timeout?.(12000)});let a=await r.json();if(!Array.isArray(a)||!a.length)throw Error('Курс недоступен');state.rates={date:a[0].exchangedate.split('.').reverse().join('-'),values:{UAH:1,...Object.fromEntries(a.filter(x=>x.rate>0).map(x=>[x.cc,x.rate]))}};saveLocal(false);render()}catch{if(!state.rates.date)notice('Курс НБУ пока недоступен')}}
-async function refreshAll(){if(refreshing)return;refreshing=true;render();const errors=[];try{
+async function refreshAll(){if(refreshing)return;const startedDay=localDay(),startedWorkingDay=dayOf(state);refreshing=true;render();const errors=[];try{
  if(configReady()||meta.accountId){try{if(!await syncNow())errors.push('Google: проверьте синхронизацию')}catch(e){errors.push('Google: '+e.message)}}
  const hasBank=state.storages.some(x=>x.bankId);
  if(hasBank){
+  if(startedWorkingDay!==startedDay||!bankRefreshAllowed(dayOf(state),localDay(),startedDay)){await updateRates();notice('Чтобы обновить остатки Monobank, вернитесь на Сегодня');return}
   if(errors.length)throw Error(errors.join(' · '));
   if(!configReady())errors.push('Monobank: подключите Google');
-  else try{const token=await drive.readBankToken();bankConnected=!!token;if(!token)throw Error('Подключите персональный токен');const b=await mono.balance(token);if(b.cached)errors.push('Monobank: ещё действует минутный интервал');else{
+  else try{const bankVersion=mutationVersion;const token=await drive.readBankToken();bankConnected=!!token;if(!token)throw Error('Подключите персональный токен');if(bankVersion!==mutationVersion||!bankRefreshAllowed(dayOf(state),localDay(),startedDay))throw Error('Рабочие данные изменились; вернитесь на Сегодня и обновите заново');const b=await mono.balance(token);if(bankVersion!==mutationVersion||!bankRefreshAllowed(dayOf(state),localDay(),startedDay))throw Error('Рабочие данные изменились; вернитесь на Сегодня и обновите заново');if(b.cached)errors.push('Monobank: ещё действует минутный интервал');else{
    bankAccounts=b.accounts;const m=calculate(state).m;const result=applyBankBalances(state.storages,m.balances,bankAccounts);const changed=result.changed;errors.push(...result.errors);
    if(changed)saveLocal();
   }}catch(e){errors.push('Monobank: '+e.message)}
