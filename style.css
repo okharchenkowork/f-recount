@@ -5,3 +5,13 @@
 .modal .mono-controls>button{width:100%;min-height:44px;padding:12px 18px;border-radius:15px;font-weight:700}
 
 .modal .mono-map-controls{gap:12px;margin-top:12px}
+
+ /* Multi-source selector is confined to the Monobank settings modal. */
+ .modal .bank-group{border:1px solid #e0d6ef;border-radius:14px;margin:9px 0;padding:0 12px;background:#fff}
+ .modal .bank-group summary{cursor:pointer;font-weight:650;padding:13px 0;list-style-position:inside}
+ .modal .bank-count{float:right;color:var(--muted);font-weight:500}
+ .modal .bank-options{border-top:1px solid #eae4f1;padding:4px 0}
+ .modal .bank-option{display:flex;flex-direction:row;align-items:center;gap:10px;margin:0;padding:9px 0;color:var(--ink);font-weight:500}
+ .modal .bank-option input{flex:none;margin:0}
+ .modal .bank-option span{min-width:0;overflow-wrap:anywhere}
+ .modal .bank-option small{display:block;color:var(--muted);font-weight:400;margin-top:3px}

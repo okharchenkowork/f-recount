@@ -1,13 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {MonoClient,normalizeAccounts,applyBankBalances,bankRefreshAllowed,validateCardMapping,monoMenuMode,MONO_URL} from '../mono.js';
+import {MonoClient,normalizeAccounts,applyBankBalances,bankRefreshAllowed,validateBankMapping,storageBankIds,selectableBankSources,duplicateBankSources,setBankMapping,monoMenuMode,MONO_URL} from '../mono.js';
 import {GoogleDrive,makeSnapshot} from '../drive.js';
 import {initialState,calculate} from '../finance.js';
 const fake='fixture-not-a-real-bank-token';
-const clientInfo={name:'not retained',accounts:[{id:'debit',type:'white',currencyCode:980,balance:13500,creditLimit:0,maskedPan:['1234****5678'],iban:'not retained'},{id:'credit',type:'black',currencyCode:980,balance:1234567,creditLimit:1000000},{id:'usd',type:'white',currencyCode:840,balance:5000,creditLimit:0},{id:'negative',type:'black',currencyCode:980,balance:500,creditLimit:1000}],jars:[{id:'jar',currencyCode:980,balance:700,title:'Savings'}]};
+const clientInfo={name:'not retained',accounts:[{id:'debit',type:'white',currencyCode:980,balance:13500,creditLimit:0,maskedPan:['1234****5678'],iban:'not retained'},{id:'credit',type:'black',currencyCode:980,balance:1234567,creditLimit:1000000},{id:'usd',type:'white',currencyCode:840,balance:5000,creditLimit:0},{id:'negative',type:'black',currencyCode:980,balance:500,creditLimit:1000}],jars:[{id:'jar',currencyCode:980,balance:700,title:'Savings'},{id:'small',currencyCode:980,balance:100,title:'Small'},{id:'empty',currencyCode:980,balance:0,title:'Empty'},{id:'usd-jar',currencyCode:840,balance:9000,title:'USD'},{id:'jar2',currencyCode:980,balance:101,title:'Just over one'}]};
 test('normalize minor units, exclude credit limit, retain only needed fields',()=>{
  const a=normalizeAccounts(clientInfo);
- assert.equal(a[0].balance,13500);assert.equal(a[1].balance,234567);assert.equal(a[2].balance,-500);assert.equal(a.length,3);assert.ok(a.every(x=>x.currencyCode===980&&['white','black'].includes(x.type)));assert.equal(a[0].name,'Белая карта • 5678');assert.deepEqual(Object.keys(a[0]).sort(),['balance','creditLimit','currencyCode','id','name','type'].sort());
+ assert.equal(a[0].balance,13500);assert.equal(a[1].balance,234567);assert.equal(a[2].balance,-500);assert.equal(a.length,7);assert.ok(a.every(x=>x.currencyCode===980&&['white','black','jar'].includes(x.type)));assert.equal(a[0].name,'Белая карта • 5678');assert.deepEqual(Object.keys(a[0]).sort(),['balance','creditLimit','currencyCode','id','name','type'].sort());
 });
 test('manual cash untouched, unconfirmed credit account blocked, confirmed imported',()=>{
  const s=initialState('2026-12-27');s.storages[0].bankId='credit';s.storages[1].bankId='debit';const m=calculate(s).m;m.balances.cash=500;
@@ -61,9 +61,63 @@ test('token connection and card mapping are separate stages',()=>{
  assert.equal(monoMenuMode(false,false,false),'google');assert.equal(monoMenuMode(true,false,true),'connect');
  assert.equal(monoMenuMode(true,true,false),'connected');assert.equal(monoMenuMode(true,true,true),'mapping');
 });
-test('only one UAH white and one UAH black card can be mapped, other places manual',()=>{
+test('eligible jars are strictly over one UAH; previously bound empty jars remain available',()=>{
  const accounts=normalizeAccounts(clientInfo);
- assert.ok(validateCardMapping(['debit','credit',''],accounts));assert.ok(validateCardMapping(['','','debit'],accounts));
- assert.throws(()=>validateCardMapping(['debit','debit',''],accounts));assert.throws(()=>validateCardMapping(['credit','negative',''],accounts));
- assert.throws(()=>validateCardMapping(['usd','',''],accounts));assert.throws(()=>validateCardMapping(['jar','',''],accounts));
+ assert.deepEqual(selectableBankSources(accounts).map(a=>a.id),['debit','credit','negative','jar','jar2']);
+ assert.deepEqual(selectableBankSources(accounts,['small','empty']).map(a=>a.id),['debit','credit','negative','jar','small','empty','jar2']);
+ assert.equal(accounts.find(a=>a.id==='jar').name,'Банка · Savings');
+ assert.equal(accounts.find(a=>a.id==='jar').creditLimit,0);
+});
+test('up to five sources per storage and cross-storage duplicates allowed with warning',()=>{
+ const accounts=normalizeAccounts(clientInfo);
+ assert.ok(validateBankMapping([['debit','credit','jar'],[],[]],accounts));
+ assert.ok(validateBankMapping([['debit','credit','negative','jar','jar2'],[],['jar']],accounts));
+ assert.deepEqual(duplicateBankSources([['debit','jar'],['jar'],['debit']]),['debit','jar']);
+ assert.throws(()=>validateBankMapping([['debit','debit'],[],[]],accounts));
+ assert.throws(()=>validateBankMapping([['usd'],[],[]],accounts));
+ assert.throws(()=>validateBankMapping([['small'],[],[]],accounts));
+ assert.throws(()=>validateBankMapping([['usd-jar'],[],[]],accounts));
+ const storages=[{bankIds:['small','empty']},{},{}];
+ assert.ok(validateBankMapping([['small','empty'],[],[]],accounts,storages));
+ assert.throws(()=>validateBankMapping([['small','empty'],['small'],[]],accounts,storages));
+ const more=[...accounts,{id:'extra',type:'jar',currencyCode:980,balance:200,creditLimit:0}];
+ assert.throws(()=>validateBankMapping([['debit','credit','negative','jar','jar2','extra'],[],[]],more));
+});
+test('one combined slot sums cards and jars, manual cash stays unchanged; duplicates intentionally double count',()=>{
+ const accounts=normalizeAccounts(clientInfo),s=initialState('2026-12-27'),m=calculate(s).m;
+ m.balances.cash=4400;
+ setBankMapping(s.storages[0],['debit','credit','jar'],accounts);
+ setBankMapping(s.storages[1],['jar'],accounts);
+ assert.deepEqual(storageBankIds(s.storages[0]),['debit','credit','jar']);
+ assert.deepEqual(s.storages[0].bankCreditIds,['credit']);
+ assert.equal(applyBankBalances(s.storages,m.balances,accounts).errors.length,0);
+ assert.equal(m.balances.black,248767);
+ assert.equal(m.balances.white,700);
+ assert.equal(m.balances.cash,4400);
+ assert.equal(calculate(s).fact,253867);
+ const drained=accounts.map(a=>a.id==='jar'?{...a,balance:0}:a);
+ applyBankBalances(s.storages,m.balances,drained);
+ assert.equal(m.balances.black,248067);assert.equal(m.balances.white,0);
+});
+test('missing or unconfirmed sources never overwrite a complete total with a partial sum',()=>{
+ const accounts=normalizeAccounts(clientInfo),s=initialState('2026-12-27'),m=calculate(s).m;
+ m.balances.black=111;
+ s.storages[0].bankIds=['debit','credit','jar'];
+ assert.equal(applyBankBalances(s.storages,m.balances,accounts).errors.length,1);
+ assert.equal(m.balances.black,111);
+ setBankMapping(s.storages[0],['debit','credit','jar'],accounts);
+ assert.equal(applyBankBalances(s.storages,m.balances,accounts.filter(a=>a.id!=='jar')).errors.length,1);
+ assert.equal(m.balances.black,111);
+});
+test('legacy mapping migrates on save and multi-source mapping survives private Drive snapshot',()=>{
+ const s=initialState('2026-12-27'),a=normalizeAccounts(clientInfo);
+ s.storages[0].bankId='credit';s.storages[0].bankCreditConfirmed=true;
+ assert.deepEqual(storageBankIds(s.storages[0]),['credit']);
+ setBankMapping(s.storages[0],['credit','jar'],a);
+ const saved=JSON.parse(JSON.stringify(makeSnapshot(s,[],'fixture-grouped'))).state;
+ assert.deepEqual(storageBankIds(saved.storages[0]),['credit','jar']);
+ assert.deepEqual(saved.storages[0].bankCreditIds,['credit']);
+ setBankMapping(saved.storages[0],[],[]);
+ assert.deepEqual(storageBankIds(saved.storages[0]),[]);
+ assert.deepEqual(saved.storages[0].bankCreditIds,[]);
 });

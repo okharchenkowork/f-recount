@@ -14,28 +14,66 @@ export function normalizeAccounts(raw){
   const name=allowedTypes[a.type]+(end?' • '+end:'');
   rows.push({id:a.id,name,type:a.type,currencyCode:980,balance:a.balance-credit,creditLimit:credit});
  }
+ // Keep low/empty UAH jars internally so existing bindings still refresh.
+ for(const j of Array.isArray(raw.jars)?raw.jars:[]){
+  if(j?.currencyCode!==980||typeof j.id!=='string'||!j.id||ids.has(j.id)||!Number.isSafeInteger(j.balance)||j.balance<0)continue;
+  ids.add(j.id);
+  const title=typeof j.title==='string'?j.title.trim():'';
+  rows.push({id:j.id,name:'Банка'+(title?' · '+title:''),type:'jar',currencyCode:980,balance:j.balance,creditLimit:0});
+ }
  return rows;
 }
 export function monoMenuMode(googleReady,connected,showMapping){
  return !googleReady?'google':!connected?'connect':showMapping?'mapping':'connected';
 }
-export function validateCardMapping(ids,accounts){
- const selected=ids.filter(Boolean);
- const types=selected.map(id=>accounts.find(a=>a.id===id)?.type);
- if(types.some(t=>!['white','black'].includes(t)))throw Error('Выберите гривневую белую или чёрную карту');
- if(new Set(selected).size!==selected.length||new Set(types).size!==types.length)throw Error('Можно привязать не более одной карты каждого типа');
+export const MAX_BANK_SOURCES=5;
+// Old single-card selections remain readable, including credit-limit confirmation.
+export function storageBankIds(s){
+ return Array.isArray(s.bankIds)?s.bankIds:(s.bankId?[s.bankId]:[]);
+}
+export function storageCreditIds(s){
+ return Array.isArray(s.bankCreditIds)?s.bankCreditIds:(s.bankCreditConfirmed&&s.bankId?[s.bankId]:[]);
+}
+export function selectableBankSources(accounts,existingIds=[]){
+ const existing=new Set(existingIds);
+ return accounts.filter(a=>a.currencyCode===980&&(['black','white'].includes(a.type)||a.type==='jar'&&(a.balance>100||existing.has(a.id))));
+}
+export function validateBankMapping(groups,accounts,storages=[]){
+ if(!Array.isArray(groups)||groups.length!==3)throw Error('Выберите три хранилища');
+ const allowed=new Set(selectableBankSources(accounts).map(a=>a.id));
+ for(let i=0;i<groups.length;i++){
+  const ids=groups[i];
+  if(!Array.isArray(ids)||ids.length>MAX_BANK_SOURCES||new Set(ids).size!==ids.length)throw Error('До пяти разных источников на хранилище');
+  const previous=new Set(storageBankIds(storages[i]||{}));
+  if(ids.some(id=>typeof id!=='string'||!id||(!allowed.has(id)&&!previous.has(id))))throw Error('Выберите доступные гривневые карты или банки');
+ }
  return true;
+}
+export function duplicateBankSources(groups){
+ const counts=new Map();
+ for(const ids of groups)for(const id of ids)counts.set(id,(counts.get(id)||0)+1);
+ return [...counts].filter(([,n])=>n>1).map(([id])=>id);
+}
+export function setBankMapping(storage,ids,accounts){
+ const priorCredit=new Set(storageCreditIds(storage));
+ storage.bankIds=[...ids];
+ storage.bankCreditIds=ids.filter(id=>accounts.some(a=>a.id===id&&a.creditLimit>0)||(!accounts.some(a=>a.id===id)&&priorCredit.has(id)));
+ delete storage.bankId;delete storage.bankCreditConfirmed;
 }
 // Current bank balances must never be written into a historical or planning date.
 export function bankRefreshAllowed(workingDay,today,startedDay){return workingDay===today&&today===startedDay;}
 export function applyBankBalances(storages,balances,accounts){
  let changed=false;const errors=[];
  for(const s of storages){
-  if(!s.bankId)continue;
-  const a=accounts.find(a=>a.id===s.bankId&&a.currencyCode===980);
-  if(!a){errors.push('Monobank: не найден '+s.name);continue}
-  if(a.creditLimit>0&&!s.bankCreditConfirmed){errors.push('Monobank: сверка кредитного лимита для '+s.name);continue}
-  if(balances[s.id]!==a.balance){balances[s.id]=a.balance;changed=true}
+  const ids=storageBankIds(s);if(!ids.length)continue;
+  const chosen=ids.map(id=>accounts.find(a=>a.id===id&&a.currencyCode===980));
+  // Never overwrite a complete total with a partial sum if any source is missing.
+  if(ids.length>MAX_BANK_SOURCES||new Set(ids).size!==ids.length||chosen.some(a=>!a)){errors.push('Monobank: не найдены все источники для '+s.name);continue}
+  const confirmed=new Set(storageCreditIds(s));
+  if(chosen.some(a=>a.creditLimit>0&&!confirmed.has(a.id))){errors.push('Monobank: сверка кредитного лимита для '+s.name);continue}
+  const total=chosen.reduce((sum,a)=>sum+a.balance,0);
+  if(!Number.isSafeInteger(total)){errors.push('Monobank: некорректная сумма для '+s.name);continue}
+  if(balances[s.id]!==total){balances[s.id]=total;changed=true}
  }
  return {changed,errors};
 }
