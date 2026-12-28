@@ -15,3 +15,9 @@
  .modal .bank-option input{flex:none;margin:0}
  .modal .bank-option span{min-width:0;overflow-wrap:anywhere}
  .modal .bank-option small{display:block;color:var(--muted);font-weight:400;margin-top:3px}
+
+/* Preserve existing Balance geometry without duplicate labels or controls. */
+.balance-spacer{visibility:hidden;pointer-events:none}
+.balance-buffer{font:inherit;color:#fff;background:transparent;padding:0;border:0;border-radius:0;line-height:inherit;vertical-align:baseline}
+.balance-buffer.separate{color:#87e4b9}
+.balance-storages .store small{min-height:23px}
