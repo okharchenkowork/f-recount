@@ -158,8 +158,9 @@ html.native-keyboard-open #nav{visibility:hidden;pointer-events:none}
 html.native-keyboard-open #toast{top:calc(var(--visible-top,0px) + 8px);bottom:auto}
 .modal textarea,.modal [contenteditable="true"]{font-size:16px}
 
-/* Keep native overscroll at the page edge from exposing the dark host background. */
-html{background-color:var(--page-bottom);overscroll-behavior-y:none}
+/* Restore the webview's native elastic edge scrolling. The backing matches
+   the current edge; the body keeps its original scrolling gradient. */
+html{background-color:var(--edge-backing,#1b1b42);overscroll-behavior-y:auto}
 body{overscroll-behavior-y:none}
 /* Redistribute existing padding: moving the content never changes document height. */
 :root{--app-top-padding:max(18px,calc(var(--top-safe) + 12px));--app-bottom-padding:calc(109px + var(--bottom-safe))}
