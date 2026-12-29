@@ -100,3 +100,7 @@
 
 /* Equal 6px inset on the lower and side edges of the group-summary inset. */
 .summary-grid .summary{padding-bottom:6px}
+
+/* The allocated total is the primary figure inside each category summary. */
+.summary-grid .summary .stats-total{display:block;text-align:center;margin:0 0 7px;white-space:normal;line-height:1.2;overflow-wrap:anywhere}
+.summary-grid .summary .stats-total strong{font-size:clamp(14px,4.4vw,18px);font-weight:780;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
