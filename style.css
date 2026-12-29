@@ -65,3 +65,6 @@
 .modal .income-detail .op .who b,.modal .income-detail .op .who small{overflow-wrap:anywhere}
 .modal .income-detail .op .check{flex:none}
 .modal .income-detail .op .sum.received{color:#22734e}
+
+/* Hide only the redundant header action while retaining the original height. */
+.head.no-header-action{min-height:42px}
