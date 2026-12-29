@@ -68,3 +68,25 @@
 
 /* Hide only the redundant header action while retaining the original height. */
 .head.no-header-action{min-height:42px}
+
+/* Category groups follow the Income card treatment; independent items remain compact. */
+.category-cards{display:grid;gap:8px;margin:0 0 12px}
+.category-card{margin:0;padding:0 16px;border-radius:22px;min-width:0}
+.category-toggle,.category-card .category-row{display:flex;align-items:center;justify-content:space-between;gap:9px;width:100%;text-align:left;color:var(--ink);min-width:0}
+.category-toggle{padding:13px 0;cursor:pointer;list-style:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.category-toggle::-webkit-details-marker{display:none}
+.category-toggle:focus-visible{outline:3px solid #9e7bed;outline-offset:2px;border-radius:12px}
+.category-copy{flex:1;min-width:0;overflow-wrap:anywhere}
+.category-copy b{display:block;font-size:16px;line-height:1.25;font-weight:650}
+.category-toggle .category-copy b{font-size:17px;font-weight:720}
+.category-copy small,.category-card .category-row small{display:block;font-size:12px;margin-top:4px;color:var(--muted);font-weight:400}
+.category-card .category-amount{font-size:20px;white-space:nowrap;letter-spacing:-.45px;font-weight:720;flex-shrink:0}
+.category-arrow{display:grid;place-items:center;flex:0 0 22px;color:var(--muted)}
+.category-arrow svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;transition:transform .2s ease}
+.category-card[open] .category-arrow svg{transform:rotate(180deg)}
+.category-children{border-top:2px solid #eae4f1;padding:0 0 4px}
+.category-card .category-row{background:transparent;border-radius:0;margin:0;padding:10px 0;box-shadow:none;min-height:53px}
+.category-children .category-row+.category-row{border-top:1px solid #eae4f1}
+.category-children .category-row .category-amount{font-size:17px;font-weight:650}
+.category-card .category-single{padding:13px 0}
+@media(prefers-reduced-motion:reduce){.category-arrow svg{transition:none}}
