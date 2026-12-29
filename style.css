@@ -86,7 +86,7 @@
 .category-card[open] .category-arrow svg{transform:rotate(180deg)}
 .category-children{border-top:2px solid #eae4f1;padding:0 0 4px}
 .category-card .category-row{background:transparent;border-radius:0;margin:0;padding:10px 0;box-shadow:none;min-height:53px}
-.category-children .category-row+.category-row{border-top:1px solid #eae4f1}
+.category-children .category-swipe+.category-swipe{border-top:1px solid #eae4f1}
 .category-children .category-row .category-amount{font-size:17px;font-weight:650}
 .category-card .category-single{padding:13px 0}
 @media(prefers-reduced-motion:reduce){.category-arrow svg{transition:none}}
@@ -127,3 +127,16 @@
 .plan-key-field strong{font-size:21px;line-height:1.25;overflow-wrap:anywhere;text-align:right;font-variant-numeric:tabular-nums}
 .plan-key-field.active{border-color:#7955ca;background:#ebe2fa;box-shadow:inset 0 0 0 1px #7955ca}
 .plan-key-field.active span{color:#6543a8}
+
+/* Swipe reveals a separate confirmation action; no accounting mutation on swipe. */
+.category-swipe{position:relative;isolation:isolate;overflow:hidden;overflow:clip}
+.category-swipe[data-category-swipe] .category-row{position:relative;z-index:1;background:var(--surface);touch-action:pan-y pinch-zoom;transform:translateX(var(--category-shift,0px));transition:transform 180ms cubic-bezier(.25,.65,.35,1);user-select:none;-webkit-user-select:none}
+.category-swipe.swipe-open{--category-shift:-56px}
+.category-swipe.swipe-dragging .category-row{transition:none}
+.category-close-action{position:absolute;top:3px;bottom:3px;right:0;width:52px;display:grid;place-items:center;background:#d7f0e3;color:#22734e;border-radius:12px;visibility:hidden;pointer-events:none}
+.category-swipe.swipe-dragging .category-close-action,.category-swipe.swipe-open .category-close-action{visibility:visible}
+.category-swipe.swipe-open:not(.swipe-dragging) .category-close-action{pointer-events:auto}
+.category-close-action svg{width:25px;height:25px;stroke-width:2.4}
+@media(prefers-reduced-motion:reduce){.category-swipe[data-category-swipe] .category-row{transition:none}}
+
+.standalone-category{overflow:hidden;overflow:clip}

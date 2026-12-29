@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {initialState,month,calculate,minor,distribute,undoAllocation,savingsTotal,moneyIn,budgetFor,setCategoryPlans} from '../finance.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {initialState,month,calculate,minor,distribute,undoAllocation,savingsTotal,moneyIn,budgetFor,setCategoryPlans,closeCategoryBudget} from '../finance.js';
 const fixture=()=>initialState('2026-12-25');
 test('буфер не задваивается, перемещение не меняет факт',()=>{let s=fixture(),m=month(s,'2026-12-25');s.buffer.amount=1000000;m.balances.black=1500000;assert.equal(calculate(s,'2026-12-25').fact,1500000);m.balances.black=500000;s.buffer.separate=true;assert.equal(calculate(s,'2026-12-25').fact,1500000)});
 test('подтверждение дохода управляет ожидаемым балансом, а не фактом',()=>{let s=fixture(),m=month(s,'2026-12-25');m.income.push({id:'1',date:'2026-12-01',source:'Я',tag:'Работа',amount:100000,received:false});const before=calculate(s,'2026-12-25');m.income[0].received=true;const after=calculate(s,'2026-12-25');assert.equal(before.fact,after.fact);assert.equal(after.expected-before.expected,100000);assert.equal(after.planned,before.planned)});
@@ -26,4 +26,16 @@ test('editable category plans leave expenses, ledger history and food formula in
  const prior=structuredClone(m),jan=month(s,'2027-01-01');
  setCategoryPlans(jan.cats[0],120000,200000,'2027-01');
  assert.deepEqual(m,prior);
+});
+
+test('closing a category records only remaining expenses and is idempotent',()=>{
+ const s=fixture(),m=month(s,'2026-12-25'),x=m.cats[1];
+ x.budget=100000;x.target=120000;x.spent=25000;x.details=[{amount:15000,note:'detail'}];
+ assert.equal(closeCategoryBudget(x,'2026-12'),60000);
+ assert.equal(x.spent,85000);assert.equal(x.details[0].amount,15000);
+ assert.equal(x.target,120000);assert.equal(calculate(s,'2026-12-25').expenses,100000);
+ assert.equal(closeCategoryBudget(x,'2026-12'),0);
+ x.spent=100000;assert.equal(closeCategoryBudget(x,'2026-12'),0);assert.equal(x.spent,100000);
+ const food=m.cats[0];food.food={daily:10,people:2,extra:5,period:3};
+ assert.equal(closeCategoryBudget(food,'2026-12'),625);assert.equal(food.spent,625);
 });

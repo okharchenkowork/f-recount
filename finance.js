@@ -37,6 +37,16 @@ export function setCategoryPlans(c,monthly,target,key){
  c.target=target;
 }
 export const spentFor=c=>c.spent+c.details.reduce((a,b)=>a+b.amount,0);
+// Closing a budget records only the outstanding amount in manual expenses.
+// It never overwrites detailed expenses or reduces already recorded spending.
+export function closeCategoryBudget(c,key){
+ const remaining=budgetFor(c,key)-spentFor(c);
+ if(!Number.isSafeInteger(remaining)||!Number.isSafeInteger(c.spent))throw Error('Проверьте суммы категории');
+ if(remaining<=0)return 0;
+ c.spent+=remaining;
+ return remaining;
+}
+
 export function calculate(s,date=dayOf(s)){
  const key=monthOf(date),m=month(s,date),planned=m.income.reduce((a,x)=>a+x.amount,0),received=m.income.filter(x=>x.received).reduce((a,x)=>a+x.amount,0);
  const groups=GROUPS.map((name,id)=>{const list=m.cats.filter(x=>x.group===id);return {id,name,spent:list.reduce((a,x)=>a+spentFor(x),0),total:list.reduce((a,x)=>a+budgetFor(x,key),0),target:list.reduce((a,x)=>a+x.target,0)}});
