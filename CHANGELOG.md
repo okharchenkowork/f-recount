@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.4.0-beta.6 — 2026-12-29
+
+Stable scrolling and refresh beta.
+
+- Added pull-to-refresh and button-triggered refresh with a three-dot loading indicator and a brief success confirmation.
+- Pull-to-refresh works when a gesture begins below the top and continues sufficiently beyond the upper boundary.
+- The page eases into its loading position before refresh begins, preserving layout and navigation.
+- Disabled native and custom edge bounce for stable scrolling, retaining only the intentional refresh displacement.
+- Kept the existing gradient, background colors, data synchronization, and financial behavior unchanged.
+
+Validation: 38 automated tests and synthetic mobile browser checks at 320, 390 and 800 px. No real financial data or credentials included.
+
+Previous release: [v0.4.0-beta.5](https://github.com/okharchenkowork/f-recount/releases/tag/v0.4.0-beta.5).
+
 ## v0.4.0-beta.5 — 2026-12-29
 
 Category planning and interaction beta.
