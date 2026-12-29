@@ -102,6 +102,34 @@ const button=(label,action,cls='solid',attrs='')=>`<button class="${cls}" data-a
 const formField=(label,id,value='',type='text',extra='')=>`<label>${esc(label)}<input id="${id}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 const amountField=(label,id,v=0)=>formField(label,id,valueInput(v),'text','inputmode="decimal" autocomplete="off"');
 const get=id=>modal.querySelector('#'+id)?.value??'';const check=id=>!!modal.querySelector('#'+id)?.checked;const required=(x,what)=>{x=x.trim();if(!x)throw Error('Укажите '+what);return x};const nonnegative=(x)=>{const n=minor(x);if(n<0)throw Error('Сумма не может быть отрицательной');return n};
+const refreshStatus=document.querySelector('#refresh-status');
+const REFRESH_SHIFT=44,REFRESH_MIN_VISIBLE=480;
+let refreshOrigin=null,refreshMode='idle',refreshPull=0,refreshLabelTimer=0,refreshFadeTimer=0;
+function updateRefreshVisual(){
+ const visible=screen===refreshOrigin?refreshMode:'idle';
+ const pulling=screen==='balance'&&refreshPull>0&&!refreshing;
+ const shift=visible==='loading'?REFRESH_SHIFT:pulling?refreshPull:0;
+ app.classList.toggle('refresh-pulling',pulling);
+ app.style.setProperty('--refresh-shift',shift+'px');
+ refreshStatus.dataset.state=visible==='loading'?'loading':visible==='success'||visible==='fading'?visible:'idle';
+ refreshStatus.setAttribute('aria-hidden',String(refreshStatus.dataset.state==='idle'));
+ refreshStatus.setAttribute('aria-label',visible==='loading'?'Обновляем данные':visible==='success'||visible==='fading'?'Обновлено':'');
+}
+function startRefreshFeedback(){
+ clearTimeout(refreshLabelTimer);clearTimeout(refreshFadeTimer);
+ refreshOrigin=screen;refreshMode='loading';refreshPull=0;updateRefreshVisual();
+}
+function finishRefreshFeedback(success){
+ refreshPull=0;refreshMode=success?'success':'idle';updateRefreshVisual();
+ if(success){
+  refreshLabelTimer=setTimeout(()=>{refreshMode='fading';updateRefreshVisual();
+   refreshFadeTimer=setTimeout(()=>{refreshMode='idle';refreshOrigin=null;updateRefreshVisual()},260);
+  },1000);
+ }else refreshOrigin=null;
+}
+function setRefreshPull(distance){
+ refreshPull=Math.min(REFRESH_SHIFT,Math.max(0,distance));updateRefreshVisual();
+}
 function refreshHeader(){return refreshing?'Обновляем…':state.lastRefresh?'Обновлено '+timeLabel(state.lastRefresh):'Не обновлялось'}
 function header(title){const balance=title==='Баланс',settings=title==='Отложенные';return `<header class="head${!balance&&!settings?' no-header-action':''}"><div><h1>${esc(title)}</h1>${balance?`<div class="subtle">${refreshHeader()}</div>`:''}</div>${balance?`<button class="icon-btn" data-action="refresh" aria-label="Обновить" ${refreshing?'disabled':''}>${ico('refresh')}</button>`:settings?`<button class="icon-btn" data-action="settings" aria-label="Настройки">${ico('gear')}</button>`:''}</header>`}
 function diff(c){let d=c.difference;return `<button class="difference ${d>0?'green':d===0?'zero':''}" data-action="difference"><span>Разница</span><strong>${fmt(d,'UAH',currency(),true)} ${ico('chevron')}</strong></button>`}
@@ -339,7 +367,7 @@ app.addEventListener('click',e=>{
 });
 function categoryHtml(c){const key=c.key;const rows=c.m.cats.filter(x=>x.group===group);const sections=[...new Set(rows.map(x=>x.section||''))];return `${header(GROUPS[group])}<div class="summary-grid">${c.groups.map(g=>`<button class="summary ${g.id===group?'active':''}" data-action="group" data-group="${g.id}" aria-label="${g.name}">${ico(['home','star','saving'][g.id])}<div class="percent">${g.percent===null?'—':fmtNum(g.percent,1)+'%'}</div><div class="stats"><div class="stats-total" aria-label="Всего: ${esc(fmt(g.total))}"><strong>${fmt(g.total)}</strong></div><div><span>Потрачено</span><strong>${fmt(g.spent)}</strong></div><div><span>Осталось</span><strong>${fmt(g.left)}</strong></div></div></button>`).join('')}</div>${diff(c)}<div class="section-head dark-label"><h2>Категории</h2><div class="actions">${button(ico('compare'),'category-plan-toggle','icon-btn light-btn plan-mode-button'+(categoryPlanMode?' plan-mode-active':''),`aria-label="Сравнение планов" aria-pressed="${categoryPlanMode}" title="Сравнение планов"`)}${button(ico('edit'),'category-editor-group','icon-btn light-btn',`aria-label="Редактор категорий" data-group="${group}"`)}</div></div><div class="category-cards">${categoryCards(rows,sections,key)}</div>${group===2?`<div class="card"><b>Свободный план КІН</b><p>${fmt(c.groups[2].total-rows.reduce((a,x)=>a+budgetFor(x,key),0))}</p><div class="small-note">Остаток общего плана после необходимого и желаний.</div></div>`:''}`}
 function moreHtml(c){return `<div class="more">${header('Ещё')}<section class="card"><h2>Финансы</h2><button class="menu-row" data-action="savings"><span>Отложенные</span><span>${ico('chevron')}</span></button><button class="menu-row" data-action="settings"><span>Настройки</span><span>${ico('chevron')}</span></button></section><section class="card"><h2>Подключения</h2><button class="menu-row" data-action="google"><span>Google Drive</span><span>${configReady()?'Подключено':'Настроить'}</span></button><button class="menu-row" data-action="mono"><span>Monobank</span><span>${state.storages.some(x=>storageBankIds(x).length)?'Связано':'Настроить'}</span></button><button class="menu-row" data-action="refresh"><span>Обновить данные</span><span>${esc(refreshHeader())}</span></button><button class="menu-row" data-action="export"><span>Экспорт резервной копии</span><span>JSON</span></button><button class="menu-row" data-action="import"><span>Восстановить резервную копию</span><span>JSON</span></button></section><p class="small-note" style="color:#594871">Версия 0.4.0-beta.5 • Локальная база и личное хранилище Google Drive.</p></div>`}
-function render(){stopCategorySwipes();stopCategoryAnimations();stopIncomeAnimation(app.querySelector('.income-card'));closingStatus();const c=calculate(state);app.innerHTML=screen==='balance'?balanceHtml(c):screen==='categories'?categoryHtml(c):moreHtml(c);if(conflict)app.insertAdjacentHTML('afterbegin',`<div class="mini-banner">Изменения на двух устройствах ${button('Разобрать','conflict','secondary')}</div>`);renderNav();}
+function render(){stopCategorySwipes();stopCategoryAnimations();stopIncomeAnimation(app.querySelector('.income-card'));closingStatus();const c=calculate(state);app.innerHTML=screen==='balance'?balanceHtml(c):screen==='categories'?categoryHtml(c):moreHtml(c);if(conflict)app.insertAdjacentHTML('afterbegin',`<div class="mini-banner">Изменения на двух устройствах ${button('Разобрать','conflict','secondary')}</div>`);renderNav();updateRefreshVisual();}
 // Editing: clicking a category edits its actual amount and allocated budget, not its hidden formula.
 let categoryEditPad=null;
 function createCategoryEditPad(c,x,mode,fields){
@@ -593,7 +621,7 @@ async function resolveConflict(useLocal){
  }finally{syncing=false;render()}
 }
 async function updateRates(){const requested=dayOf(state).replaceAll('-','');if(state.rates.date===dayOf(state))return;const latest=dayOf(state)>localDay()?localDay().replaceAll('-',''):requested;const url='https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?date='+latest+'&json';try{let r=await fetch(url,{signal:AbortSignal.timeout?.(12000)});let a=await r.json();if(!Array.isArray(a)||!a.length)throw Error('Курс недоступен');state.rates={date:a[0].exchangedate.split('.').reverse().join('-'),values:{UAH:1,...Object.fromEntries(a.filter(x=>x.rate>0).map(x=>[x.cc,x.rate]))}};saveLocal(false);render()}catch{if(!state.rates.date)notice('Курс НБУ пока недоступен')}}
-async function refreshAll(){if(refreshing)return;const startedDay=localDay(),startedWorkingDay=dayOf(state);refreshing=true;render();const errors=[];try{
+async function refreshAll(){if(refreshing)return;const startedDay=localDay(),startedWorkingDay=dayOf(state),startedAnimation=performance.now();let success=false;refreshing=true;startRefreshFeedback();render();const errors=[];try{
  if(configReady()||meta.accountId){try{if(!await syncNow())errors.push('Google: проверьте синхронизацию')}catch(e){errors.push('Google: '+e.message)}}
  const hasBank=state.storages.some(x=>storageBankIds(x).length);
  if(hasBank){
@@ -606,8 +634,13 @@ async function refreshAll(){if(refreshing)return;const startedDay=localDay(),sta
   }}catch(e){errors.push('Monobank: '+e.message)}
  }
  await updateRates();if(errors.length){notice(errors.join(' · '));return}
- state.lastRefresh=new Date().toISOString();saveLocal(hasBank);if(hasBank&&configReady()&&!conflict&&!await syncNow())notice('Баланс обновлён; Google ожидает синхронизации');else notice('Обновлено')
- }finally{refreshing=false;render()}}
+ state.lastRefresh=new Date().toISOString();saveLocal(hasBank);if(hasBank&&configReady()&&!conflict&&!await syncNow())notice('Баланс обновлён; Google ожидает синхронизации');else success=true
+ }finally{
+  // Always show a short, visible loading state, even when data is already cached.
+  const remaining=REFRESH_MIN_VISIBLE-(performance.now()-startedAnimation);
+  if(remaining>0)await new Promise(resolve=>setTimeout(resolve,remaining));
+  refreshing=false;finishRefreshFeedback(success);render();
+ }}
 function exportDb(){const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=`Finance-${localDay()}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);notice('Резервная копия без токенов')}
 let imported=null;function importDb(){openModal('Восстановить копию',`<p>Импорт заменит текущую локальную базу. При подключённой синхронизации он станет новым изменением; сперва сохраните текущую копию.</p>${button('Скачать текущую копию','export','secondary')}<label>Файл JSON<input type="file" id="import-file" accept="application/json,.json"></label>${button('Проверить и импортировать','import-confirm')}`)}
 function fullscreen(){if(tg?.initData){try{tg.expand();if(tg.isVersionAtLeast?.('8.0'))tg.requestFullscreen();else notice('Эта версия Telegram поддерживает только развёрнутый режим')}catch{notice('Полный экран недоступен на этом устройстве')}}else if(document.documentElement.requestFullscreen){document.documentElement.requestFullscreen().catch(()=>notice('Полный экран недоступен'))}else notice('Откройте приложение из Telegram')}
@@ -651,7 +684,42 @@ overlay.addEventListener('click',e=>{if(e.target===overlay)closeModal()});docume
  const digit=e.key==='Backspace'?'⌫':e.key==='.'?',':e.key;
  if(/^[0-9,]$/.test(digit)||digit==='⌫'){e.preventDefault();if(edit)editCategoryPad(digit);else editPlanKeypad(digit)}
 });
-let touch=null;app.addEventListener('touchstart',e=>{if(!overlay.hidden||e.touches.length!==1)return;const p=e.touches[0];touch={x:p.clientX,y:p.clientY,swipe:e.target.closest('[data-swipe]')?.dataset.swipe,top:window.scrollY===0}},{passive:true});app.addEventListener('touchend',e=>{if(!touch)return;const p=e.changedTouches[0],dx=p.clientX-touch.x,dy=p.clientY-touch.y;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.3){if(touch.swipe==='income'){if(e.cancelable)e.preventDefault();setIncomePage(dx<0?1:0)}else if(touch.swipe==='balance'){balancePage=dx<0?1:0;render()}}else if(dy>90&&Math.abs(dy)>Math.abs(dx)*1.3&&touch.top&&screen==='balance')refreshAll().catch(x=>notice(x.message));touch=null},{passive:false});app.addEventListener('touchcancel',()=>{touch=null},{passive:true});
+let touch=null;
+app.addEventListener('touchstart',e=>{
+ if(!overlay.hidden||e.touches.length!==1){touch=null;setRefreshPull(0);return}
+ const p=e.touches[0];
+ touch={x:p.clientX,y:p.clientY,swipe:e.target.closest('[data-swipe]')?.dataset.swipe,top:window.scrollY<=1,bottom:window.scrollY+innerHeight>=document.documentElement.scrollHeight-1,vertical:false};
+},{passive:true});
+app.addEventListener('touchmove',e=>{
+ if(!touch||e.touches.length!==1)return;
+ const p=e.touches[0],dx=p.clientX-touch.x,dy=p.clientY-touch.y;
+ if(Math.abs(dy)<12||Math.abs(dy)<=Math.abs(dx)*1.3)return;
+ // Suppress boundary rubber-banding without intercepting normal vertical scroll
+ // or horizontal gestures. Pull-to-refresh owns the downward gesture at the top.
+ if(touch.top&&dy>0&&window.scrollY<=1){
+  if(e.cancelable)e.preventDefault();
+  touch.vertical=true;
+  if(screen==='balance'&&!refreshing)setRefreshPull(dy*.48);
+ }else if(touch.bottom&&dy<0&&window.scrollY+innerHeight>=document.documentElement.scrollHeight-1){
+  if(e.cancelable)e.preventDefault();
+ }
+},{passive:false});
+app.addEventListener('touchend',e=>{
+ if(!touch){setRefreshPull(0);return}
+ const gesture=touch;touch=null;
+ const p=e.changedTouches[0],dx=p.clientX-gesture.x,dy=p.clientY-gesture.y;
+ if(dy>90&&Math.abs(dy)>Math.abs(dx)*1.3&&gesture.top&&screen==='balance'){
+  if(e.cancelable)e.preventDefault();
+  if(!refreshing)refreshAll().catch(x=>notice(x.message));else setRefreshPull(0);
+ }else{
+  setRefreshPull(0);
+  if(!gesture.vertical&&Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.3){
+   if(gesture.swipe==='income'){if(e.cancelable)e.preventDefault();setIncomePage(dx<0?1:0)}
+   else if(gesture.swipe==='balance'){balancePage=dx<0?1:0;render()}
+  }
+ }
+},{passive:false});
+app.addEventListener('touchcancel',()=>{touch=null;setRefreshPull(0)},{passive:true});
 function telegramSafe(){if(!tg)return;const safe=tg.safeAreaInset||{},content=tg.contentSafeAreaInset||{};document.documentElement.style.setProperty('--tg-top',`${(safe.top||0)+(content.top||0)}px`);document.documentElement.style.setProperty('--tg-bottom',`${(safe.bottom||0)+(content.bottom||0)}px`)}
-if(tg?.initData){tg.ready();tg.expand();try{tg.setHeaderColor('#1b1b42');tg.setBackgroundColor('#1b1b42');tg.setBottomBarColor?.('#ebe4f6');tg.disableVerticalSwipes?.();tg.BackButton?.onClick(closeModal);telegramSafe();tg.onEvent('safeAreaChanged',telegramSafe);tg.onEvent('contentSafeAreaChanged',telegramSafe);tg.onEvent('viewportChanged',scheduleModalViewport);if(tg.isVersionAtLeast?.('8.0'))tg.requestFullscreen()}catch{/* The full-screen request is platform-dependent. */}}
+if(tg?.initData){tg.ready();tg.expand();try{tg.setHeaderColor('#1b1b42');tg.setBackgroundColor('#ebe4f6');tg.setBottomBarColor?.('#ebe4f6');tg.disableVerticalSwipes?.();tg.BackButton?.onClick(closeModal);telegramSafe();tg.onEvent('safeAreaChanged',telegramSafe);tg.onEvent('contentSafeAreaChanged',telegramSafe);tg.onEvent('viewportChanged',scheduleModalViewport);if(tg.isVersionAtLeast?.('8.0'))tg.requestFullscreen()}catch{/* The full-screen request is platform-dependent. */}}
 render();updateRates();checkDrive();window.addEventListener('online',()=>checkDrive());document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDrive();else if(meta.dirty&&configReady()&&!syncing&&!conflict)syncNow().catch(()=>{})});tg?.onEvent?.('activated',()=>checkDrive());tg?.onEvent?.('deactivated',()=>{if(meta.dirty&&configReady()&&!syncing&&!conflict)syncNow().catch(()=>{})});
