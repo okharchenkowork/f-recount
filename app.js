@@ -9,7 +9,7 @@ const persist=(k,v)=>localStorage.setItem(key(k),JSON.stringify(v));let state;tr
 const authServer=new ServerAuth(tg);let authPending=null,authUrl='',authBusy=false,authChecking=null;
 let meta=read('drive-meta',{accountId:null,accountLabel:'',base:null,dirty:!!read('sync',{}).dirty||hasLocalEdits(state),pending:null,lastSuccess:null}),drive=null,driveExpires=0,mutationVersion=0,screen='balance',balancePage=0,incomePage=0,group=0,sort='date',second=false,editing=false,refreshing=false,syncing=false,syncTimer=null,conflict=null,bankAccounts=[],bankConnected=false,bankMappingOpen=false,monoBusy=false,lastSyncLabel='',toastTimer;
 const esc=(s='')=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
-const iconPaths={wallet:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 9h18M16 13h5"/>',layers:'<path d="m12 3 10 5-10 5L2 8l10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',gear:'<path d="m10 3-1 3-3 1-3 4 2 2v3l4 3 3-1 3 2 4-3v-3l2-3-3-4-3-1-1-3z"/><circle cx="12" cy="12" r="3"/>',card:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M5 15h4"/>',cash:'<rect x="2" y="5" width="20" height="14" rx="1"/><circle cx="12" cy="12" r="4"/><path d="M5 9v6m14-6v6"/>',edit:'<path d="m4 20 4-1L20 7l-3-3L5 16l-1 4Zm10-13 3 3"/>',sort:'<path d="M3 5h18M6 12h12m-8 7h4"/>',home:'<path d="m3 11 9-8 9 8v10h-6v-7H9v7H3z"/>',star:'<path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>',saving:'<ellipse cx="12" cy="5.5" rx="7.5" ry="3"/><path d="M4.5 5.5v12.8c0 1.7 3.4 3.2 7.5 3.2s7.5-1.5 7.5-3.2V5.5M4.5 11.9c0 1.7 3.4 3.2 7.5 3.2s7.5-1.5 7.5-3.2"/>',plus:'<path d="M12 5v14M5 12h14"/>',chevron:'<path d="m9 5 7 7-7 7"/>',refresh:'<path d="M18.2 6.8A8 8 0 1 0 19.1 15.7"/><path d="M21 10 15.5 8.8 19.4 4.6Z" fill="currentColor" stroke="none"/>',down:'<path d="m6 9 6 6 6-6"/>'};const ico=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${iconPaths[n]||''}</svg>`;
+const iconPaths={wallet:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 9h18M16 13h5"/>',layers:'<path d="m12 3 10 5-10 5L2 8l10-5Zm-10 9 10 5 10-5M2 16l10 5 10-5"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',gear:'<path d="m10 3-1 3-3 1-3 4 2 2v3l4 3 3-1 3 2 4-3v-3l2-3-3-4-3-1-1-3z"/><circle cx="12" cy="12" r="3"/>',card:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M5 15h4"/>',cash:'<rect x="2" y="5" width="20" height="14" rx="1"/><circle cx="12" cy="12" r="4"/><path d="M5 9v6m14-6v6"/>',edit:'<path d="m4 20 4-1L20 7l-3-3L5 16l-1 4Zm10-13 3 3"/>',sort:'<path d="M3 5h18M6 12h12m-8 7h4"/>',home:'<path d="m3 11 9-8 9 8v10h-6v-7H9v7H3z"/>',star:'<path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>',saving:'<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><circle cx="12" cy="12" r="3.3"/><path d="M12 8.7v3.3l2.3 2.3"/>',plus:'<path d="M12 5v14M5 12h14"/>',chevron:'<path d="m9 5 7 7-7 7"/>',refresh:'<path d="M18.2 6.8A8 8 0 1 0 19.1 15.7"/><path d="M21 10 15.5 8.8 19.4 4.6Z" fill="currentColor" stroke="none"/>',down:'<path d="m6 9 6 6 6-6"/>'};const ico=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${iconPaths[n]||''}</svg>`;
 const currency=()=>second?state.settings.secondary:state.settings.primary;
 const symbol=c=>({UAH:'₴',USD:'$',EUR:'€',GBP:'£',PLN:'zł'}[c]||c);
 const fmtNum=(n,places=2)=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:places,minimumFractionDigits:0}).format(n);
@@ -93,19 +93,64 @@ function categoryCards(rows,sections,key){
   if(!n)return rs.map(x=>`<section class="card category-card standalone-category">${categoryEntry(x,key,true)}</section>`).join('');
   const spent=rs.reduce((a,x)=>a+spentFor(x),0),budget=rs.reduce((a,x)=>a+budgetFor(x,key),0);
   const identity=JSON.stringify([group,n]);
-  return `<details class="card category-card grouped-category" data-category-group="${esc(identity)}" ${expandedCategories.has(identity)?'open':''}><summary class="category-toggle">${categoryAmounts(n,spent,budget)}<span class="category-arrow">${ico('down')}</span></summary><div class="category-children">${rs.map(x=>categoryEntry(x,key)).join('')}</div></details>`;
+  return `<details class="card category-card grouped-category" data-category-group="${esc(identity)}" ${expandedCategories.has(identity)?'open':''}><summary class="category-toggle" aria-expanded="${expandedCategories.has(identity)}">${categoryAmounts(n,spent,budget)}<span class="category-arrow">${ico('down')}</span></summary><div class="category-children">${rs.map(x=>categoryEntry(x,key)).join('')}</div></details>`;
  }).join('')||'<div class="empty">Нет категорий.</div>';
 }
-app.addEventListener('toggle',e=>{
- const d=e.target;
- if(d.matches?.('details[data-category-group]')&&d.isConnected){
-  if(d.open)expandedCategories.add(d.dataset.categoryGroup);
-  else expandedCategories.delete(d.dataset.categoryGroup);
+// Keep the current card height until the transition begins. This avoids a
+// transient collapse of the document (and a scroll jump at its lower edge).
+const categoryAnimations=new Map();
+function stopCategoryAnimations(){
+ for(const [card,animation] of categoryAnimations){
+  animation.cancel();
+  card.open=expandedCategories.has(card.dataset.categoryGroup);
+  card.style.removeProperty('height');
+  card.classList.remove('category-resizing');
  }
-},true);
+ categoryAnimations.clear();
+}
+function toggleCategory(card){
+ const identity=card.dataset.categoryGroup,opening=!expandedCategories.has(identity);
+ const summary=card.querySelector('summary'),children=card.querySelector('.category-children');
+ if(opening)expandedCategories.add(identity);else expandedCategories.delete(identity);
+ const before=card.getBoundingClientRect().height;
+ card.style.height=before+'px';
+ card.classList.add('category-resizing');
+ const old=categoryAnimations.get(card);
+ if(old){categoryAnimations.delete(card);old.cancel()}
+ // Keep the contents in layout until the closing animation completes.
+ card.open=true;
+ card.classList.toggle('category-closing',!opening);
+ summary.setAttribute('aria-expanded',String(opening));
+ children.inert=!opening;
+ const box=getComputedStyle(card);
+ const target=summary.getBoundingClientRect().height+(opening?children.getBoundingClientRect().height:0)+
+  parseFloat(box.paddingTop)+parseFloat(box.paddingBottom)+parseFloat(box.borderTopWidth)+parseFloat(box.borderBottomWidth);
+ const finish=()=>{
+  card.open=opening;
+  card.classList.remove('category-resizing','category-closing');
+  card.style.removeProperty('height');
+  children.inert=!opening;
+ };
+ if(Math.abs(before-target)<.5||!card.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return}
+ const animation=card.animate([{height:before+'px'},{height:target+'px'}],{duration:340,easing:'cubic-bezier(.4,0,.6,1)',fill:'both'});
+ categoryAnimations.set(card,animation);
+ animation.finished.then(()=>{
+  if(categoryAnimations.get(card)!==animation)return;
+  categoryAnimations.delete(card);
+  card.style.height=target+'px';
+  animation.cancel();
+  finish();
+ },()=>{});
+}
+app.addEventListener('click',e=>{
+ const summary=e.target.closest('.grouped-category > summary');
+ if(!summary)return;
+ e.preventDefault();
+ toggleCategory(summary.parentElement);
+});
 function categoryHtml(c){const key=c.key;const rows=c.m.cats.filter(x=>x.group===group);const sections=[...new Set(rows.map(x=>x.section||''))];return `${header(GROUPS[group])}<div class="summary-grid">${c.groups.map(g=>`<button class="summary ${g.id===group?'active':''}" data-action="group" data-group="${g.id}" aria-label="${g.name}">${ico(['home','star','saving'][g.id])}<div class="percent">${g.percent===null?'—':fmtNum(g.percent,1)+'%'}</div><div class="stats"><div><span>Потрачено</span><strong>${fmt(g.spent)}</strong></div><div><span>Всего</span><strong>${fmt(g.total)}</strong></div><div><span>Осталось</span><strong>${fmt(g.left)}</strong></div></div></button>`).join('')}</div>${diff(c)}<div class="section-head dark-label"><h2>Категории</h2>${button(ico('edit'),'category-editor','icon-btn light-btn','aria-label="Редактор категорий"')}</div><div class="category-cards">${categoryCards(rows,sections,key)}</div>${group===2?`<div class="card"><b>Свободный план КІН</b><p>${fmt(c.groups[2].total-rows.reduce((a,x)=>a+budgetFor(x,key),0))}</p><div class="small-note">Остаток общего плана после необходимого и желаний.</div></div>`:''}`}
 function moreHtml(c){return `<div class="more">${header('Ещё')}<section class="card"><h2>Финансы</h2><button class="menu-row" data-action="stats"><span>Статистика</span><span>${ico('chevron')}</span></button><button class="menu-row" data-action="savings"><span>Отложенные</span><span>${ico('chevron')}</span></button><button class="menu-row" data-action="settings"><span>Настройки</span><span>${ico('chevron')}</span></button></section><section class="card"><h2>Подключения</h2><button class="menu-row" data-action="google"><span>Google Drive</span><span>${configReady()?'Подключено':'Настроить'}</span></button><button class="menu-row" data-action="mono"><span>Monobank</span><span>${state.storages.some(x=>storageBankIds(x).length)?'Связано':'Настроить'}</span></button><button class="menu-row" data-action="refresh"><span>Обновить данные</span><span>${esc(refreshHeader())}</span></button><button class="menu-row" data-action="export"><span>Экспорт резервной копии</span><span>JSON</span></button><button class="menu-row" data-action="import"><span>Восстановить резервную копию</span><span>JSON</span></button></section><p class="small-note" style="color:#594871">Версия 0.4.0-beta.4 • Локальная база и личное хранилище Google Drive.</p></div>`}
-function render(){stopIncomeAnimation(app.querySelector('.income-card'));closingStatus();const c=calculate(state);app.innerHTML=screen==='balance'?balanceHtml(c):screen==='categories'?categoryHtml(c):moreHtml(c);if(conflict)app.insertAdjacentHTML('afterbegin',`<div class="mini-banner">Изменения на двух устройствах ${button('Разобрать','conflict','secondary')}</div>`);renderNav();}
+function render(){stopCategoryAnimations();stopIncomeAnimation(app.querySelector('.income-card'));closingStatus();const c=calculate(state);app.innerHTML=screen==='balance'?balanceHtml(c):screen==='categories'?categoryHtml(c):moreHtml(c);if(conflict)app.insertAdjacentHTML('afterbegin',`<div class="mini-banner">Изменения на двух устройствах ${button('Разобрать','conflict','secondary')}</div>`);renderNav();}
 // Editing: clicking a category edits its actual amount and allocated budget, not its hidden formula.
 function showCategory(id){const c=calculate(state),x=c.m.cats.find(x=>x.id===id);if(!x)return;let form=x.food?`${amountField('В день на одного','daily',x.food.daily)}${formField('Количество человек','people',x.food.people,'number','min="1" max="30"')}${amountField('Дополнительно к месяцу','extra',x.food.extra)}${formField('Период прогноза, дней','period',x.food.period,'number','min="1" max="31"')}<p class="small-note">План месяца: ${fmt(budgetFor(x,c.key))}. Дневной темп — ориентир, не автоматически записанный расход.</p>`:amountField('Всего выделено','budget',x.budget);openModal(x.name,`${amountField('Потрачено вручную','spent',x.spent)}${form}${amountField('Желаемый бюджет (план)','target',x.target)}<div class="summary-box"><p><span>Детализировано</span><b>${fmt(x.details.reduce((a,y)=>a+y.amount,0))}</b></p><p><span>Осталось</span><b>${fmt(budgetFor(x,c.key)-spentFor(x))}</b></p></div>${x.details.map(d=>`<div class="list-row"><span>${esc(d.note||'Расход')}<small> · ${esc(d.date)}</small></span><b>${fmt(d.amount)}</b></div>`).join('')}${button('+ Подробный расход','detail-add','secondary',`data-id="${esc(id)}"`)}<div class="button-row">${button('Сохранить','category-save','solid',`data-id="${esc(id)}"`)}${button('Закрыть','close','secondary')}</div>`)}
 function saveCategory(id){const x=calculate(state).m.cats.find(x=>x.id===id);const spent=nonnegative(get('spent')),target=nonnegative(get('target'));let budget=x.budget,food=x.food;if(food){const people=Number(get('people')),period=Number(get('period'));if(!Number.isInteger(people)||people<1||people>30||!Number.isInteger(period)||period<1||period>31)throw Error('Проверьте количество человек и период');food={daily:nonnegative(get('daily')),people,extra:nonnegative(get('extra')),period}}else budget=nonnegative(get('budget'));change(()=>Object.assign(x,{spent,target,budget,food}));closeModal()}

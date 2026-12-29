@@ -90,3 +90,10 @@
 .category-children .category-row .category-amount{font-size:17px;font-weight:650}
 .category-card .category-single{padding:13px 0}
 @media(prefers-reduced-motion:reduce){.category-arrow svg{transition:none}}
+
+/* Header amounts share one right edge, with a reserved chevron slot on single cards. */
+.category-card .category-single{padding-right:31px}
+.category-children .category-copy{padding-left:12px}
+.category-card.category-resizing{overflow:hidden;overflow:clip}
+.category-card.category-closing .category-arrow svg{transform:none}
+#app:has(.category-card.category-resizing){overflow-anchor:none}
