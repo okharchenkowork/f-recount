@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.4.0-beta.7 — 2026-12-29
+
+Native scrolling and intentional refresh beta.
+
+- Restored native elastic scrolling at both page boundaries and retained the existing gradient.
+- Refresh requires a separate downward gesture starting at the resting top of the Balance page; scrolling from below the top never triggers refresh.
+- Preserved the smooth transition to the loading position, animated dots, success indicator and button-triggered refresh.
+- No changes to calculation, bank integration, or Google Drive synchronization.
+
+Validation: 38 automated tests, plus synthetic browser checks at 320, 390 and 800 px for uncancelled ordinary edge gestures and intentional refresh. Native iOS elasticity requires a physical-device check. No user data or credentials included.
+
+Rollback snapshot: [v0.4.0-beta.6](https://github.com/okharchenkowork/f-recount/tree/release/v0.4.0-beta.6).
+
 ## v0.4.0-beta.6 — 2026-12-29
 
 Stable scrolling and refresh beta.
