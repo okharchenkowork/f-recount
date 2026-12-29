@@ -119,3 +119,11 @@
 .category-card .category-copy small>span,.category-card .category-amount>span{grid-area:1 / 1}
 .category-card .category-amount>span{justify-self:end}
 .category-card .category-measure{visibility:hidden}
+
+/* One custom numeric keypad edits the two plan amounts without the native keyboard. */
+.plan-key-fields{display:grid;gap:7px;margin:10px 0 14px}
+.plan-key-field{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:12px 13px;border:1px solid #e0d6ef;border-radius:14px;background:#f6f2fa;color:var(--ink);text-align:left}
+.plan-key-field span{font-size:13px;font-weight:650;color:var(--muted)}
+.plan-key-field strong{font-size:21px;line-height:1.25;overflow-wrap:anywhere;text-align:right;font-variant-numeric:tabular-nums}
+.plan-key-field.active{border-color:#7955ca;background:#ebe2fa;box-shadow:inset 0 0 0 1px #7955ca}
+.plan-key-field.active span{color:#6543a8}
