@@ -42,6 +42,11 @@
 
 /* Income pages share one stable, height-animated card with internal pagination. */
 .income-card{margin-top:10px;touch-action:pan-y pinch-zoom}
-.income-card>.dots{margin:-5px 0 5px}
+.income-card .income-inner{display:flow-root}
+.income-card .income-inner>.dots{margin:-5px 0 5px}
 .income-card.income-resizing{overflow:hidden;overflow:clip}
 #app:has(.income-card.income-resizing){overflow-anchor:none}
+
+/* The three storage cards share centered labels and balances. */
+.balance-storages .store{text-align:center}
+.balance-storages .store small{justify-content:center}

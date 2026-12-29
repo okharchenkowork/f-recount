@@ -36,29 +36,39 @@ function renderNav(){nav.innerHTML=`<div class="nav-wrapper"><div class="nav-pil
 function incomeContent(c){const m=c.m;const incomes=incomeGroups(m.income,incomePage===0?'source':'tag');if(incomePage===0){for(const n of ['Я','Катя','Прочее'])if(!incomes.find(x=>x.name===n))incomes.push({name:n,total:0,received:0,left:0,rows:[]})}
  return `<div class="income-top"><h2>${incomePage===0?'Доход':'Хэштеги'}</h2><strong>${fmt(c.planned)}</strong></div><div class="income-note"><span>Получено ${fmt(c.received)}</span><span>Осталось ${fmt(c.remainingIncome)}</span></div>${incomes.map(x=>`<button class="income-row" data-action="${incomePage===1?'tag-detail':'source-detail'}" data-name="${esc(x.name)}"><div class="income-line"><strong>${incomePage===1?'#':''}${esc(x.name)}</strong><strong>${fmt(x.total)}</strong></div><div class="income-line"><small>Получено ${plain(x.received)}</small><small>Осталось ${plain(x.left)}</small></div></button>`).join('')||'<div class="empty">Нет хэштегов</div>'}`;
 }
-function incomeCard(c){return `<section class="card income-card" data-swipe="income">${dots(incomePage,'income-page','dark')}<div class="income-content">${incomeContent(c)}</div></section>`}
+function incomeCard(c){return `<section class="card income-card" data-swipe="income"><div class="income-inner">${dots(incomePage,'income-page','dark')}<div class="income-content">${incomeContent(c)}</div></div></section>`}
 let incomeHeightAnimation=null;
-function stopIncomeAnimation(card){
+function stopIncomeAnimation(card,keepHeight=false){
  if(incomeHeightAnimation){const animation=incomeHeightAnimation;incomeHeightAnimation=null;animation.cancel()}
- card?.classList.remove('income-resizing')
+ if(card&&!keepHeight){card.style.removeProperty('height');card.classList.remove('income-resizing')}
 }
 function setIncomePage(next){
  if((next!==0&&next!==1)||next===incomePage)return;
  const card=app.querySelector('.income-card');
  if(!card)return;
- // Capture the current visual height, including during a rapid reverse swipe.
+ // Lock the rendered height before changing any rows. At the bottom of a
+ // long page, briefly measuring the shorter auto height would clamp scrollY.
  const before=card.getBoundingClientRect().height;
- stopIncomeAnimation(card);
+ card.style.height=before+'px';
+ card.classList.add('income-resizing');
+ stopIncomeAnimation(card,true);
  incomePage=next;
  card.querySelector('.income-content').innerHTML=incomeContent(calculate(state));
  for(const dot of card.querySelectorAll('[data-action="income-page"]'))dot.classList.toggle('active',Number(dot.dataset.page)===next);
- const after=card.getBoundingClientRect().height;
- if(Math.abs(before-after)<.5||!card.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- // Only the card height animates; keep the outer element and other blocks intact.
- card.classList.add('income-resizing');
+ const box=getComputedStyle(card);
+ const after=card.querySelector('.income-inner').getBoundingClientRect().height+
+  parseFloat(box.paddingTop)+parseFloat(box.paddingBottom)+parseFloat(box.borderTopWidth)+parseFloat(box.borderBottomWidth);
+ if(Math.abs(before-after)<.5||!card.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches){stopIncomeAnimation(card);return}
+ // Animate from the locked height without an intervening document reflow.
  const animation=card.animate([{height:before+'px'},{height:after+'px'}],{duration:300,easing:'cubic-bezier(.25,.65,.35,1)',fill:'both'});
  incomeHeightAnimation=animation;
- const finish=()=>{if(incomeHeightAnimation===animation){incomeHeightAnimation=null;animation.cancel();card.classList.remove('income-resizing')}};
+ const finish=()=>{if(incomeHeightAnimation===animation){
+  incomeHeightAnimation=null;
+  card.style.height=after+'px';
+  animation.cancel();
+  card.style.removeProperty('height');
+  card.classList.remove('income-resizing')
+ }};
  animation.finished.then(finish,finish)
 }
 function balanceHtml(c){if(balancePage===1)return savingsHtml();const m=c.m;
