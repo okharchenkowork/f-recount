@@ -61,3 +61,14 @@ test('OAuth accepts Google appfolder as documented alternate appdata scope',asyn
  const google={accounts:{oauth2:{initTokenClient(c){return{requestAccessToken(){c.callback({access_token:'dummy',scope:'https://www.googleapis.com/auth/drive.appfolder',expires_in:3600})}}}}}};
  assert.equal((await authorizeGoogle('dummy-client',google)).token,'dummy');
 });
+
+test('fractional display is opt-in and survives snapshots without changing minor units',()=>{
+ const s=state();assert.equal(s.settings.showCents,undefined);assert.equal(hasLocalEdits(s),false);
+ s.settings.showCents=true;assert.equal(hasLocalEdits(s),true);
+ s.months['2026-12'].balances.black=123456;
+ const snapshot=makeSnapshot(s);const restored=parseSnapshot(snapshot,snapshot.revision).state;
+ assert.equal(restored.settings.showCents,true);assert.equal(restored.months['2026-12'].balances.black,123456);
+ delete restored.settings.showCents;
+ const hidden=makeSnapshot(restored);assert.equal(hidden.state.settings.showCents,undefined);
+ assert.equal(hidden.state.months['2026-12'].balances.black,123456);
+});
