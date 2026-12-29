@@ -35,3 +35,7 @@
 .card[data-swipe="income"] .income-row:first-of-type{border-top:0}
 .operations-card .section-head{margin:0;padding-bottom:8px;border-bottom:2px solid #eae4f1}
 .operations-card .op:first-of-type{border-top:0}
+
+/* Compact Balance top spacing and highlight only confirmed incoming amounts. */
+.balance-hero{padding-top:24px}
+.operations-card .op .sum.received{color:#22734e}
