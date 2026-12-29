@@ -125,59 +125,71 @@ function categoryAmounts(name,spent,budget,target){
 }
 function categoryEntry(x,key,standalone=false){
  const spent=spentFor(x),budget=budgetFor(x,key),eligible=!categoryPlanMode&&budget>spent;
- return `<div class="category-swipe" ${eligible?'data-category-swipe':''}>${eligible?`<button class="category-close-action" data-action="category-close-budget" data-id="${esc(x.id)}" aria-label="Закрыть расход: ${esc(x.name)}" aria-hidden="true" tabindex="-1">${ico('done')}</button>`:''}<button class="category-row${standalone?' category-single':''}" data-action="category" data-id="${esc(x.id)}">${categoryAmounts(x.name,spent,budget,x.target??0)}</button></div>`;
+ return `<div class="category-swipe" ${!categoryPlanMode?'data-category-swipe':''}>${eligible?`<button class="category-close-action category-swipe-action" data-action="category-close-budget" data-id="${esc(x.id)}" aria-label="Закрыть расход: ${esc(x.name)}" aria-hidden="true" tabindex="-1">${ico('done')}</button>`:''}${!categoryPlanMode?`<button class="category-edit-action category-swipe-action" data-action="category-full-edit" data-id="${esc(x.id)}" aria-label="Редактировать: ${esc(x.name)}" aria-hidden="true" tabindex="-1">${ico('edit')}</button>`:''}<button class="category-row${standalone?' category-single':''}" data-action="category" data-id="${esc(x.id)}">${categoryAmounts(x.name,spent,budget,x.target??0)}</button></div>`;
 }
 const CATEGORY_SHORTCUT_WIDTH=56;
 let categorySwipe=null,swipeSuppress=null;
-function setCategorySwipeOpen(row,open){
+function categorySwipeAction(row,side){return row.querySelector(side==='close'?'.category-close-action':'.category-edit-action')}
+function setCategorySwipeOpen(row,side=''){
  if(!row)return;
- row.classList.toggle('swipe-open',open);
- row.classList.remove('swipe-dragging');row.style.removeProperty('--category-shift');
- const action=row.querySelector('.category-close-action');
- if(action){action.tabIndex=open?0:-1;action.setAttribute('aria-hidden',String(!open))}
+ if(side&&!categorySwipeAction(row,side))side='';
+ row.dataset.swipeSide=side;
+ row.classList.toggle('swipe-open',!!side);
+ row.classList.remove('swipe-dragging');
+ row.style.removeProperty('--category-shift');
+ for(const action of row.querySelectorAll('.category-swipe-action')){
+  const open=side&&action===categorySwipeAction(row,side);
+  action.tabIndex=open?0:-1;action.setAttribute('aria-hidden',String(!open));
+ }
 }
 function closeOtherCategorySwipes(except=null){
- for(const row of app.querySelectorAll('.category-swipe.swipe-open'))if(row!==except)setCategorySwipeOpen(row,false);
+ for(const row of app.querySelectorAll('.category-swipe.swipe-open'))if(row!==except)setCategorySwipeOpen(row);
 }
 function stopCategorySwipes(){
  categorySwipe=null;swipeSuppress=null;closeOtherCategorySwipes();
 }
 function applyCategoryClose(id,el){
- if(categoryPlanMode||!el.closest('.category-swipe')?.classList.contains('swipe-open'))return;
+ if(categoryPlanMode||el.closest('.category-swipe')?.dataset.swipeSide!=='close')return;
  const c=calculate(state),x=c.m.cats.find(x=>x.id===id);
  if(!x||budgetFor(x,c.key)<=spentFor(x))return;
  if(change(()=>closeCategoryBudget(x,c.key)))notice('Категория закрыта');
 }
+function applyCategoryEdit(id,el){
+ const row=el.closest('.category-swipe');
+ if(categoryPlanMode||row?.dataset.swipeSide!=='edit')return;
+ setCategorySwipeOpen(row);showCategory(id);
+}
 app.addEventListener('pointerdown',e=>{
  if(!overlay.hidden||categoryPlanMode||!e.isPrimary||e.button!==0)return;
  const row=e.target.closest('[data-category-swipe]');
- closeOtherCategorySwipes(row);
- swipeSuppress=null;
+ closeOtherCategorySwipes(row);swipeSuppress=null;
  if(!row||!e.target.closest('.category-row'))return;
- const wasOpen=row.classList.contains('swipe-open');
- categorySwipe={row,pointer:e.pointerId,x:e.clientX,y:e.clientY,wasOpen,shift:wasOpen?-CATEGORY_SHORTCUT_WIDTH:0,locked:false};
+ const wasOpen=row.dataset.swipeSide||'';
+ const start=wasOpen==='close'?CATEGORY_SHORTCUT_WIDTH:wasOpen==='edit'?-CATEGORY_SHORTCUT_WIDTH:0;
+ categorySwipe={row,pointer:e.pointerId,x:e.clientX,y:e.clientY,wasOpen,start,shift:start,locked:false};
 });
 app.addEventListener('pointermove',e=>{
  const g=categorySwipe;if(!g||e.pointerId!==g.pointer||!g.row.isConnected)return;
- const dx=e.clientX-g.x,dy=e.clientY-g.y;
+ const dx=e.clientX-g.x,dy=e.clientY-g.y,max=categorySwipeAction(g.row,'close')?CATEGORY_SHORTCUT_WIDTH:0;
  if(!g.locked){
   if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){categorySwipe=null;return}
   if(Math.abs(dx)<9||Math.abs(dx)<Math.abs(dy)*1.3)return;
-  if(dx>0&&!g.wasOpen){categorySwipe=null;return}
+  if(dx>0&&g.start===0&&!max){categorySwipe=null;return}
   g.locked=true;g.row.classList.add('swipe-dragging');
   try{g.row.setPointerCapture(e.pointerId)}catch{}
  }
  if(e.cancelable)e.preventDefault();
- g.shift=Math.max(-CATEGORY_SHORTCUT_WIDTH,Math.min(0,(g.wasOpen?-CATEGORY_SHORTCUT_WIDTH:0)+dx));
+ g.shift=Math.max(-CATEGORY_SHORTCUT_WIDTH,Math.min(max,g.start+dx));
+ g.row.dataset.swipeSide=g.shift>0?'close':g.shift<0?'edit':'';
  g.row.style.setProperty('--category-shift',g.shift+'px');
 });
 function endCategorySwipe(e,cancelled=false){
  const g=categorySwipe;if(!g||e.pointerId!==g.pointer)return;
  categorySwipe=null;
  if(!g.locked||!g.row.isConnected)return;
- const open=cancelled?g.wasOpen:g.shift<-CATEGORY_SHORTCUT_WIDTH/2;
+ const side=cancelled?g.wasOpen:g.shift>CATEGORY_SHORTCUT_WIDTH/2?'close':g.shift<-CATEGORY_SHORTCUT_WIDTH/2?'edit':'';
  if(!cancelled)swipeSuppress={row:g.row,until:performance.now()+400};
- setCategorySwipeOpen(g.row,open);
+ setCategorySwipeOpen(g.row,side);
  try{if(g.row.hasPointerCapture(e.pointerId))g.row.releasePointerCapture(e.pointerId)}catch{}
 }
 app.addEventListener('pointerup',e=>endCategorySwipe(e));
@@ -189,8 +201,9 @@ app.addEventListener('click',e=>{
 },true);
 app.addEventListener('keydown',e=>{
  const row=e.target.closest('[data-category-swipe]');if(!row)return;
- if(e.key==='ArrowLeft'){e.preventDefault();closeOtherCategorySwipes(row);setCategorySwipeOpen(row,true);row.querySelector('.category-close-action')?.focus()}
- else if(e.key==='ArrowRight'||e.key==='Escape'){e.preventDefault();setCategorySwipeOpen(row,false);row.querySelector('.category-row')?.focus()}
+ const side=e.key==='ArrowRight'?'close':e.key==='ArrowLeft'?'edit':'';
+ if(side){e.preventDefault();closeOtherCategorySwipes(row);setCategorySwipeOpen(row,side);categorySwipeAction(row,side)?.focus()}
+ else if(e.key==='Escape'){e.preventDefault();setCategorySwipeOpen(row);row.querySelector('.category-row')?.focus()}
 });
 function categoryCards(rows,sections,key){
  return sections.map(n=>{
@@ -257,7 +270,70 @@ function categoryHtml(c){const key=c.key;const rows=c.m.cats.filter(x=>x.group==
 function moreHtml(c){return `<div class="more">${header('Ещё')}<section class="card"><h2>Финансы</h2><button class="menu-row" data-action="savings"><span>Отложенные</span><span>${ico('chevron')}</span></button><button class="menu-row" data-action="settings"><span>Настройки</span><span>${ico('chevron')}</span></button></section><section class="card"><h2>Подключения</h2><button class="menu-row" data-action="google"><span>Google Drive</span><span>${configReady()?'Подключено':'Настроить'}</span></button><button class="menu-row" data-action="mono"><span>Monobank</span><span>${state.storages.some(x=>storageBankIds(x).length)?'Связано':'Настроить'}</span></button><button class="menu-row" data-action="refresh"><span>Обновить данные</span><span>${esc(refreshHeader())}</span></button><button class="menu-row" data-action="export"><span>Экспорт резервной копии</span><span>JSON</span></button><button class="menu-row" data-action="import"><span>Восстановить резервную копию</span><span>JSON</span></button></section><p class="small-note" style="color:#594871">Версия 0.4.0-beta.4 • Локальная база и личное хранилище Google Drive.</p></div>`}
 function render(){stopCategorySwipes();stopCategoryAnimations();stopIncomeAnimation(app.querySelector('.income-card'));closingStatus();const c=calculate(state);app.innerHTML=screen==='balance'?balanceHtml(c):screen==='categories'?categoryHtml(c):moreHtml(c);if(conflict)app.insertAdjacentHTML('afterbegin',`<div class="mini-banner">Изменения на двух устройствах ${button('Разобрать','conflict','secondary')}</div>`);renderNav();}
 // Editing: clicking a category edits its actual amount and allocated budget, not its hidden formula.
-function showCategory(id){const c=calculate(state),x=c.m.cats.find(x=>x.id===id);if(!x)return;let form=x.food?`${amountField('В день на одного','daily',x.food.daily)}${formField('Количество человек','people',x.food.people,'number','min="1" max="30"')}${amountField('Дополнительно к месяцу','extra',x.food.extra)}${formField('Период прогноза, дней','period',x.food.period,'number','min="1" max="31"')}<p class="small-note">План месяца: ${fmt(budgetFor(x,c.key))}. Дневной темп — ориентир, не автоматически записанный расход.</p>`:amountField('Всего выделено','budget',x.budget);openModal(x.name,`${amountField('Потрачено вручную','spent',x.spent)}${form}${amountField('Желаемый бюджет (план)','target',x.target)}<div class="summary-box"><p><span>Детализировано</span><b>${fmt(x.details.reduce((a,y)=>a+y.amount,0))}</b></p><p><span>Осталось</span><b>${fmt(budgetFor(x,c.key)-spentFor(x))}</b></p></div>${x.details.map(d=>`<div class="list-row"><span>${esc(d.note||'Расход')}<small> · ${esc(d.date)}</small></span><b>${fmt(d.amount)}</b></div>`).join('')}${button('+ Подробный расход','detail-add','secondary',`data-id="${esc(id)}"`)}<div class="button-row">${button('Сохранить','category-save','solid',`data-id="${esc(id)}"`)}${button('Закрыть','close','secondary')}</div>`)}
+let categoryEditPad=null;
+function createCategoryEditPad(c,x,mode,fields){
+ categoryEditPad={id:x.id,key:c.key,mode,fields,active:fields[0][0],values:Object.fromEntries(fields.map(([k,label,value,integer])=>[k,integer?String(value):valueInput(value)]))};
+}
+function categoryEditFields(){
+ return `<div class="plan-key-fields category-edit-fields">${categoryEditPad.fields.map(([k,label])=>`<button class="plan-key-field" data-action="category-edit-select" data-field="${k}" aria-pressed="false"><span>${esc(label)}</span><strong></strong></button>`).join('')}</div>`;
+}
+function renderCategoryEditPad(){
+ const pad=categoryEditPad;if(!pad)return;
+ for(const item of modal.querySelectorAll('[data-action="category-edit-select"]')){
+  const field=item.dataset.field,active=field===pad.active,integer=pad.fields.find(f=>f[0]===field)?.[3];
+  item.classList.toggle('active',active);item.setAttribute('aria-pressed',String(active));
+  item.querySelector('strong').textContent=pad.values[field]+(integer?'':' ₴');
+ }
+ const value=modal.querySelector('#category-expense-value');
+ if(value)value.textContent=pad.values.spent+' ₴';
+ const comma=modal.querySelector('[data-action="category-edit-key"][data-digit=","]');
+ if(comma)comma.disabled=!!pad.fields.find(f=>f[0]===pad.active)?.[3];
+}
+function editCategoryPad(d){
+ const pad=categoryEditPad;if(!pad||!modal.querySelector('.category-edit-keypad'))return;
+ if(d===','&&pad.fields.find(f=>f[0]===pad.active)?.[3])return;
+ pad.values[pad.active]=keypadNext(pad.values[pad.active],d);
+ renderCategoryEditPad();
+}
+function categoryEditKeys(saveAction,id,label='Сохранить'){
+ return `<div class="category-edit-keypad">${keypadHtml('category-edit-key')}<div class="button-row">${button('Очистить','category-edit-clear','secondary')}${button(label,saveAction,'solid',`data-id="${esc(id)}"`)}</div></div>`;
+}
+function showCategoryExpense(id){
+ const c=calculate(state),x=c.m.cats.find(x=>x.id===id);if(!x)return;
+ closeOtherCategorySwipes();
+ createCategoryEditPad(c,x,'expense',[['spent','Потрачено вручную',x.spent]]);
+ const detail=x.details.reduce((a,y)=>a+y.amount,0);
+ openModal(x.name,`<div class="category-expense-label">Потрачено вручную</div><div class="amount-display category-expense-value" id="category-expense-value"></div>${detail?`<p class="small-note">Подробные расходы: ${fmt(detail,'UAH','UAH')} (сохраняются отдельно).</p>`:''}${categoryEditKeys('category-expense-save',id,'OK')}`);
+ renderCategoryEditPad();
+}
+function showCategory(id){
+ const c=calculate(state),x=c.m.cats.find(x=>x.id===id);if(!x)return;
+ const fields=[['spent','Потрачено вручную',x.spent],...(x.food?[['daily','В день на одного',x.food.daily],['people','Количество человек',x.food.people,true],['extra','Дополнительно к месяцу',x.food.extra],['period','Период прогноза, дней',x.food.period,true]]:[['budget','План на месяц',x.budget]]),['target','Общий план',x.target??0]];
+ createCategoryEditPad(c,x,'full',fields);
+ openModal(x.name,`${categoryEditFields()}${x.food?`<p class="small-note">План месяца: ${fmt(budgetFor(x,c.key))}. Дневной темп — ориентир.</p>`:''}${categoryEditKeys('category-save',id)}<div class="summary-box"><p><span>Детализировано</span><b>${fmt(x.details.reduce((a,y)=>a+y.amount,0))}</b></p><p><span>Осталось</span><b>${fmt(budgetFor(x,c.key)-spentFor(x))}</b></p></div>${x.details.map(d=>`<div class="list-row"><span>${esc(d.note||'Расход')}<small> · ${esc(d.date)}</small></span><b>${fmt(d.amount)}</b></div>`).join('')}${button('+ Подробный расход','detail-add','secondary',`data-id="${esc(id)}"`)}`);
+ renderCategoryEditPad();
+}
+function categoryEditTarget(id,mode){
+ const c=calculate(state),x=c.m.cats.find(x=>x.id===id),pad=categoryEditPad;
+ if(!x||!pad||pad.id!==id||pad.key!==c.key||pad.mode!==mode)throw Error('Откройте категорию снова');
+ return {c,x,pad};
+}
+function saveCategoryExpense(id){
+ const {x,pad}=categoryEditTarget(id,'expense'),spent=nonnegative(pad.values.spent);
+ if(change(()=>x.spent=spent)){categoryEditPad=null;closeModal()}
+}
+function showCategoryDetail(id){
+ const c=calculate(state),x=c.m.cats.find(x=>x.id===id);if(!x)return;
+ createCategoryEditPad(c,x,'detail',[['amount','Сумма в грн',0]]);
+ openModal('Подробный расход',`${formField('Описание','detail-note','')}${categoryEditFields()}${categoryEditKeys('detail-save',id,'Добавить')}`);
+ renderCategoryEditPad();
+}
+function saveCategoryDetail(id){
+ const {x,pad}=categoryEditTarget(id,'detail'),amount=nonnegative(pad.values.amount);
+ if(amount<=0)throw Error('Введите сумму');
+ const note=get('detail-note').trim();
+ if(change(()=>x.details.push({id:uid(),date:dayOf(state),amount,note})))showCategory(id);
+}
 let planKeypad=null;
 function renderPlanKeypad(){
  if(!planKeypad)return;
@@ -286,7 +362,17 @@ function saveCategoryPlans(id){
  const monthly=nonnegative(planKeypad.values.monthly),target=nonnegative(planKeypad.values.overall);
  if(change(()=>setCategoryPlans(x,monthly,target,c.key))){planKeypad=null;closeModal()}
 }
-function saveCategory(id){const x=calculate(state).m.cats.find(x=>x.id===id);const spent=nonnegative(get('spent')),target=nonnegative(get('target'));let budget=x.budget,food=x.food;if(food){const people=Number(get('people')),period=Number(get('period'));if(!Number.isInteger(people)||people<1||people>30||!Number.isInteger(period)||period<1||period>31)throw Error('Проверьте количество человек и период');food={daily:nonnegative(get('daily')),people,extra:nonnegative(get('extra')),period}}else budget=nonnegative(get('budget'));change(()=>Object.assign(x,{spent,target,budget,food}));closeModal()}
+function saveCategory(id){
+ const {x,pad}=categoryEditTarget(id,'full'),v=pad.values;
+ const spent=nonnegative(v.spent),target=nonnegative(v.target);
+ let budget=x.budget,food=x.food;
+ if(food){
+  const people=Number(v.people),period=Number(v.period);
+  if(!Number.isInteger(people)||people<1||people>30||!Number.isInteger(period)||period<1||period>31)throw Error('Проверьте количество человек и период');
+  food={...food,daily:nonnegative(v.daily),people,extra:nonnegative(v.extra),period};
+ }else budget=nonnegative(v.budget);
+ if(change(()=>Object.assign(x,{spent,target,budget,food}))){categoryEditPad=null;closeModal()}
+}
 function showIncome(id=null,toggleOnly=false){const x=calculate(state).m.income.find(x=>x.id===id);const i=x||{date:dayOf(state),amount:0,source:'Я',tag:'',received:false,recurring:true};openModal(x&&toggleOnly?'Операция дохода':x?'Редактировать доход':'Новый доход',`${toggleOnly&&x?`<div class="amount-display">${fmt(i.amount)}</div><p>${esc(i.source)} · #${esc(i.tag)} · ${esc(i.date)}</p>`:`${formField('Дата','date',i.date,'date')}${amountField('Сумма в грн','amount',i.amount)}${formField('Получатель / источник','source',i.source)}${formField('Хэштег','tag',i.tag)}<label class="inline">Повторять ежемесячно <input type="checkbox" id="recurring" ${i.recurring?'checked':''}></label>`}<label class="inline">Получено полностью <input type="checkbox" id="received" ${i.received?'checked':''}></label><div class="button-row">${button('Сохранить',toggleOnly?'income-toggle-save':'income-save','solid',`data-id="${esc(id||'')}"`)}${x&&!toggleOnly?button('Удалить','income-delete','danger',`data-id="${esc(id)}"`):''}</div>`)}
 function showEditor(){const list=calculate(state).m.income;openModal('Редактор поступлений',`${list.map(x=>`<button class="list-row" data-action="income-edit" data-id="${esc(x.id)}"><span>${esc(x.date)} · ${esc(x.source)}<br><small>#${esc(x.tag)}</small></span><b>${fmt(x.amount)}</b></button>`).join('')}${button('+ Добавить поступление','income-add')}`)}
 function showGroupRows(name,by){
@@ -452,7 +538,7 @@ async function refreshAll(){if(refreshing)return;const startedDay=localDay(),sta
 function exportDb(){const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=`Finance-${localDay()}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);notice('Резервная копия без токенов')}
 let imported=null;function importDb(){openModal('Восстановить копию',`<p>Импорт заменит текущую локальную базу. При подключённой синхронизации он станет новым изменением; сперва сохраните текущую копию.</p>${button('Скачать текущую копию','export','secondary')}<label>Файл JSON<input type="file" id="import-file" accept="application/json,.json"></label>${button('Проверить и импортировать','import-confirm')}`)}
 function fullscreen(){if(tg?.initData){try{tg.expand();if(tg.isVersionAtLeast?.('8.0'))tg.requestFullscreen();else notice('Эта версия Telegram поддерживает только развёрнутый режим')}catch{notice('Полный экран недоступен на этом устройстве')}}else if(document.documentElement.requestFullscreen){document.documentElement.requestFullscreen().catch(()=>notice('Полный экран недоступен'))}else notice('Откройте приложение из Telegram')}
-async function handle(el){const action=el.dataset.action,id=el.dataset.id;switch(action){case'close':closeModal();break;case'nav':navigate(el.dataset.page);break;case'currency':second=!second;render();updateRates();break;case'balance-page':balancePage=Number(el.dataset.page);render();window.scrollTo(0,0);break;case'income-page':setIncomePage(Number(el.dataset.page));break;case'group':group=Number(el.dataset.group);render();break;case'settings':showSettings();break;case'date-currency':showDate();break;case'date-save':{const p=get('primary'),s=get('secondary'),date=check('today')?null:get('working');if(p===s)throw Error('Выберите две разные валюты');if(!check('today')&&!date)throw Error('Выберите дату');change(()=>{state.settings.primary=p;state.settings.secondary=s;state.settings.workingDate=date;month(state);});closeModal();updateRates();break}case'storage-settings':showStorages();break;case'storage-names-save':{const names=state.storages.map((x,i)=>required(get('store-'+i),'название хранилища'));change(()=>state.storages.forEach((x,i)=>x.name=names[i]));closeModal();break}case'buffer':showBuffer();break;case'buffer-save':{const v=nonnegative(get('buffer')),b=check('separate');change(()=>{state.buffer.amount=v;state.buffer.separate=b});closeModal();break}case'storage':showKeypad(id);break;case'keypad':keypadValue=keypadNext(keypadValue,el.dataset.digit);modal.querySelector('#keypad-value').textContent=keypadValue+' ₴';break;case'keypad-clear':keypadValue='0';modal.querySelector('#keypad-value').textContent='0 ₴';break;case'keypad-save':{const x=state.storages.find(x=>x.id===keypadId);if(!x||blockedManualStorage(x))break;const v=minor(keypadValue);change(()=>calculate(state).m.balances[keypadId]=v);closeModal();break}case'income-editor':showEditor();break;case'income-add':showIncome();break;case'income-edit':showIncome(id);break;case'income':showIncome(id,true);break;case'income-toggle-save':change(()=>calculate(state).m.income.find(x=>x.id===id).received=check('received'));closeModal();break;case'income-save':{const date=get('date'),amount=nonnegative(get('amount')),source=required(get('source'),'источник'),tag=get('tag').trim().replace(/^#/,'');if(!date||monthOf(date)!==calculate(state).key)throw Error('Дата должна относиться к открытому месяцу');if(amount<=0)throw Error('Укажите сумму');const v={id:id||uid(),date,amount,source,tag,received:check('received'),recurring:check('recurring')};change(()=>{const list=calculate(state).m.income,idx=list.findIndex(x=>x.id===id);if(idx>=0)list[idx]=v;else list.push(v)});showEditor();break}case'income-delete':if(confirm('Удалить эту операцию?')){change(()=>{const m=calculate(state).m;m.income=m.income.filter(x=>x.id!==id)});showEditor()}break;case'sort':openModal('Сортировка',`${[['date','По дате'],['source','По источнику'],['tag','По хэштегу'],['amount','По сумме']].map(([v,n])=>button(n+(sort===v?' ✓':''),'sort-set','list-row',`data-sort="${v}"`)).join('')}`);break;case'sort-set':sort=el.dataset.sort;closeModal();render();break;case'tag-detail':showGroupRows(el.dataset.name,'tag');break;case'source-detail':showGroupRows(el.dataset.name,'source');break;case'difference':showDifference();break;case'split-add':addSplit();break;case'split-save':{const entries=[...modal.querySelectorAll('.split-row')].map(x=>({categoryId:x.querySelector('select').value,amount:nonnegative(x.querySelector('input').value)})).filter(x=>x.amount>0);if(change(()=>distribute(state,entries,baseDiff)))closeModal();break}case'undo-allocation':if(confirm('Отменить последнее распределение?')){change(()=>undoAllocation(state));closeModal()}break;case'category-close-budget':applyCategoryClose(id,el);break;case'category-plan-toggle':categoryPlanMode=!categoryPlanMode;render();break;case'category':if(categoryPlanMode)showCategoryPlans(id);else showCategory(id);break;case'plan-key-select':if(planKeypad&&['monthly','overall'].includes(el.dataset.field)){planKeypad.active=el.dataset.field;renderPlanKeypad()}break;case'plan-keypad':editPlanKeypad(el.dataset.digit);break;case'plan-keypad-clear':if(planKeypad){planKeypad.values[planKeypad.active]='0';renderPlanKeypad()}break;case'category-plans-save':saveCategoryPlans(id);break;case'category-save':saveCategory(id);break;case'detail-add':openModal('Подробный расход',`${formField('Описание','detail-note','')}${amountField('Сумма в грн','detail-amount',0)}${button('Добавить','detail-save','solid',`data-id="${esc(id)}"`)}`);break;case'detail-save':{const v=nonnegative(get('detail-amount'));if(v<=0)throw Error('Введите сумму');const note=get('detail-note').trim();change(()=>calculate(state).m.cats.find(x=>x.id===id).details.push({id:uid(),date:dayOf(state),amount:v,note}));showCategory(id);break}case'category-editor':showCategoryEditorMenu();break;case'category-editor-group':{const g=Number(el.dataset.group);if(Number.isInteger(g)&&g>=0&&g<GROUPS.length){editorGroup=g;showCategoryEditor()}break}case'category-name':showCategoryName(id);break;case'category-name-save':{const name=required(get('cat-name'),'название'),section=get('cat-section').trim();change(()=>{const m=calculate(state).m,x=m.cats.find(x=>x.id===id);if(x)Object.assign(x,{name,section});else m.cats.push({id:uid(),name,section,group:editorGroup,spent:0,budget:0,target:0,details:[]})});showCategoryEditor();break}case'category-delete':{const x=calculate(state).m.cats.find(x=>x.id===id);if(spentFor(x)||x.budget||x.target||x.food)throw Error('Категория содержит план или расходы. Сначала обнулите их.');if(confirm('Удалить пустую категорию?')){change(()=>{const m=calculate(state).m;m.cats=m.cats.filter(x=>x.id!==id)});showCategoryEditor()}break}case'savings':screen='balance';balancePage=1;closeModal();render();window.scrollTo(0,0);break;case'saving-block':showSavingBlock();break;case'saving-block-edit':showSavingBlock(id);break;case'saving-block-save':{const currency=get('saving-currency').trim().toUpperCase();if(!/^[A-Z]{3}$/.test(currency))throw Error('Введите трёхбуквенный код валюты');const b=state.savings.find(x=>x.id===id);if(b?.entries.length&&b.currency!==currency)throw Error('Нельзя менять валюту непустого блока');change(()=>{if(b)b.currency=currency;else state.savings.push({id:uid(),currency,entries:[]})});closeModal();break}case'saving-block-delete':{const b=state.savings.find(x=>x.id===id);if(b.entries.length)throw Error('В блоке ещё есть записи');if(confirm('Удалить пустой блок?')){change(()=>state.savings=state.savings.filter(x=>x.id!==id));closeModal()}break}case'saving-add':showSaving(id);break;case'saving-edit':showSaving(id,el.dataset.entry);break;case'saving-save':{const b=state.savings.find(x=>x.id===id),entry=el.dataset.entry,name=required(get('saving-name'),'название'),amount=nonnegative(get('saving-amount'));change(()=>{const e=b.entries.find(x=>x.id===entry);if(e)Object.assign(e,{name,amount});else b.entries.push({id:uid(),name,amount})});closeModal();break}case'saving-delete':if(confirm('Удалить запись накоплений?')){change(()=>{const b=state.savings.find(x=>x.id===id);b.entries=b.entries.filter(x=>x.id!==el.dataset.entry)});closeModal()}break;case'google':showGoogle();break;case'google-connect':{el.disabled=true;try{await connectDrive()}catch(e){lastSyncLabel=e.message;showGoogle();notice(e.message)}break}
+async function handle(el){const action=el.dataset.action,id=el.dataset.id;switch(action){case'close':closeModal();break;case'nav':navigate(el.dataset.page);break;case'currency':second=!second;render();updateRates();break;case'balance-page':balancePage=Number(el.dataset.page);render();window.scrollTo(0,0);break;case'income-page':setIncomePage(Number(el.dataset.page));break;case'group':group=Number(el.dataset.group);render();break;case'settings':showSettings();break;case'date-currency':showDate();break;case'date-save':{const p=get('primary'),s=get('secondary'),date=check('today')?null:get('working');if(p===s)throw Error('Выберите две разные валюты');if(!check('today')&&!date)throw Error('Выберите дату');change(()=>{state.settings.primary=p;state.settings.secondary=s;state.settings.workingDate=date;month(state);});closeModal();updateRates();break}case'storage-settings':showStorages();break;case'storage-names-save':{const names=state.storages.map((x,i)=>required(get('store-'+i),'название хранилища'));change(()=>state.storages.forEach((x,i)=>x.name=names[i]));closeModal();break}case'buffer':showBuffer();break;case'buffer-save':{const v=nonnegative(get('buffer')),b=check('separate');change(()=>{state.buffer.amount=v;state.buffer.separate=b});closeModal();break}case'storage':showKeypad(id);break;case'keypad':keypadValue=keypadNext(keypadValue,el.dataset.digit);modal.querySelector('#keypad-value').textContent=keypadValue+' ₴';break;case'keypad-clear':keypadValue='0';modal.querySelector('#keypad-value').textContent='0 ₴';break;case'keypad-save':{const x=state.storages.find(x=>x.id===keypadId);if(!x||blockedManualStorage(x))break;const v=minor(keypadValue);change(()=>calculate(state).m.balances[keypadId]=v);closeModal();break}case'income-editor':showEditor();break;case'income-add':showIncome();break;case'income-edit':showIncome(id);break;case'income':showIncome(id,true);break;case'income-toggle-save':change(()=>calculate(state).m.income.find(x=>x.id===id).received=check('received'));closeModal();break;case'income-save':{const date=get('date'),amount=nonnegative(get('amount')),source=required(get('source'),'источник'),tag=get('tag').trim().replace(/^#/,'');if(!date||monthOf(date)!==calculate(state).key)throw Error('Дата должна относиться к открытому месяцу');if(amount<=0)throw Error('Укажите сумму');const v={id:id||uid(),date,amount,source,tag,received:check('received'),recurring:check('recurring')};change(()=>{const list=calculate(state).m.income,idx=list.findIndex(x=>x.id===id);if(idx>=0)list[idx]=v;else list.push(v)});showEditor();break}case'income-delete':if(confirm('Удалить эту операцию?')){change(()=>{const m=calculate(state).m;m.income=m.income.filter(x=>x.id!==id)});showEditor()}break;case'sort':openModal('Сортировка',`${[['date','По дате'],['source','По источнику'],['tag','По хэштегу'],['amount','По сумме']].map(([v,n])=>button(n+(sort===v?' ✓':''),'sort-set','list-row',`data-sort="${v}"`)).join('')}`);break;case'sort-set':sort=el.dataset.sort;closeModal();render();break;case'tag-detail':showGroupRows(el.dataset.name,'tag');break;case'source-detail':showGroupRows(el.dataset.name,'source');break;case'difference':showDifference();break;case'split-add':addSplit();break;case'split-save':{const entries=[...modal.querySelectorAll('.split-row')].map(x=>({categoryId:x.querySelector('select').value,amount:nonnegative(x.querySelector('input').value)})).filter(x=>x.amount>0);if(change(()=>distribute(state,entries,baseDiff)))closeModal();break}case'undo-allocation':if(confirm('Отменить последнее распределение?')){change(()=>undoAllocation(state));closeModal()}break;case'category-close-budget':applyCategoryClose(id,el);break;case'category-full-edit':applyCategoryEdit(id,el);break;case'category-plan-toggle':categoryPlanMode=!categoryPlanMode;render();break;case'category':if(categoryPlanMode)showCategoryPlans(id);else showCategoryExpense(id);break;case'category-expense-save':saveCategoryExpense(id);break;case'category-edit-select':if(categoryEditPad&&categoryEditPad.fields.some(f=>f[0]===el.dataset.field)){categoryEditPad.active=el.dataset.field;renderCategoryEditPad()}break;case'category-edit-key':editCategoryPad(el.dataset.digit);break;case'category-edit-clear':if(categoryEditPad){categoryEditPad.values[categoryEditPad.active]='0';renderCategoryEditPad()}break;case'plan-key-select':if(planKeypad&&['monthly','overall'].includes(el.dataset.field)){planKeypad.active=el.dataset.field;renderPlanKeypad()}break;case'plan-keypad':editPlanKeypad(el.dataset.digit);break;case'plan-keypad-clear':if(planKeypad){planKeypad.values[planKeypad.active]='0';renderPlanKeypad()}break;case'category-plans-save':saveCategoryPlans(id);break;case'category-save':saveCategory(id);break;case'detail-add':showCategoryDetail(id);break;case'detail-save':saveCategoryDetail(id);break;case'category-editor':showCategoryEditorMenu();break;case'category-editor-group':{const g=Number(el.dataset.group);if(Number.isInteger(g)&&g>=0&&g<GROUPS.length){editorGroup=g;showCategoryEditor()}break}case'category-name':showCategoryName(id);break;case'category-name-save':{const name=required(get('cat-name'),'название'),section=get('cat-section').trim();change(()=>{const m=calculate(state).m,x=m.cats.find(x=>x.id===id);if(x)Object.assign(x,{name,section});else m.cats.push({id:uid(),name,section,group:editorGroup,spent:0,budget:0,target:0,details:[]})});showCategoryEditor();break}case'category-delete':{const x=calculate(state).m.cats.find(x=>x.id===id);if(spentFor(x)||x.budget||x.target||x.food)throw Error('Категория содержит план или расходы. Сначала обнулите их.');if(confirm('Удалить пустую категорию?')){change(()=>{const m=calculate(state).m;m.cats=m.cats.filter(x=>x.id!==id)});showCategoryEditor()}break}case'savings':screen='balance';balancePage=1;closeModal();render();window.scrollTo(0,0);break;case'saving-block':showSavingBlock();break;case'saving-block-edit':showSavingBlock(id);break;case'saving-block-save':{const currency=get('saving-currency').trim().toUpperCase();if(!/^[A-Z]{3}$/.test(currency))throw Error('Введите трёхбуквенный код валюты');const b=state.savings.find(x=>x.id===id);if(b?.entries.length&&b.currency!==currency)throw Error('Нельзя менять валюту непустого блока');change(()=>{if(b)b.currency=currency;else state.savings.push({id:uid(),currency,entries:[]})});closeModal();break}case'saving-block-delete':{const b=state.savings.find(x=>x.id===id);if(b.entries.length)throw Error('В блоке ещё есть записи');if(confirm('Удалить пустой блок?')){change(()=>state.savings=state.savings.filter(x=>x.id!==id));closeModal()}break}case'saving-add':showSaving(id);break;case'saving-edit':showSaving(id,el.dataset.entry);break;case'saving-save':{const b=state.savings.find(x=>x.id===id),entry=el.dataset.entry,name=required(get('saving-name'),'название'),amount=nonnegative(get('saving-amount'));change(()=>{const e=b.entries.find(x=>x.id===entry);if(e)Object.assign(e,{name,amount});else b.entries.push({id:uid(),name,amount})});closeModal();break}case'saving-delete':if(confirm('Удалить запись накоплений?')){change(()=>{const b=state.savings.find(x=>x.id===id);b.entries=b.entries.filter(x=>x.id!==el.dataset.entry)});closeModal()}break;case'google':showGoogle();break;case'google-connect':{el.disabled=true;try{await connectDrive()}catch(e){lastSyncLabel=e.message;showGoogle();notice(e.message)}break}
  case'google-open':{if(!authUrl)throw Error('Начните подключение заново.');tg?.openLink?.(authUrl,{try_instant_view:false});break}
  case'google-check':{await checkDrive();showGoogle();break}
  case'google-confirm':{if(!authPending)throw Error('Начните подключение заново.');if(meta.accountId&&meta.accountId!==authPending.id)throw Error('Это другой Google-аккаунт. Локальная база не изменена.');const a=await authServer.confirm(authPending.id,meta.accountId);if(await acceptAuth(a)){await syncNow();if(conflict)showConflict();else{closeModal();notice('Google подключён')}}break}
@@ -486,9 +572,11 @@ modal.addEventListener('change',e=>{
 document.addEventListener('click',async e=>{const el=e.target.closest('[data-action]');if(!el)return;try{await handle(el)}catch(err){notice(err.message||'Не удалось выполнить действие')}finally{el.disabled=false}});
 overlay.addEventListener('click',e=>{if(e.target===overlay)closeModal()});document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){closeModal();return}
- if(overlay.hidden||!modal.querySelector('.plan-key-fields')||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(overlay.hidden||e.ctrlKey||e.metaKey||e.altKey||e.target.matches?.('input,textarea,[contenteditable]'))return;
+ const plan=modal.querySelector('[data-action="plan-keypad"]'),edit=modal.querySelector('.category-edit-keypad');
+ if(!plan&&!edit)return;
  const digit=e.key==='Backspace'?'⌫':e.key==='.'?',':e.key;
- if(/^[0-9,]$/.test(digit)||digit==='⌫'){e.preventDefault();editPlanKeypad(digit)}
+ if(/^[0-9,]$/.test(digit)||digit==='⌫'){e.preventDefault();if(edit)editCategoryPad(digit);else editPlanKeypad(digit)}
 });
 let touch=null;app.addEventListener('touchstart',e=>{if(!overlay.hidden||e.touches.length!==1)return;const p=e.touches[0];touch={x:p.clientX,y:p.clientY,swipe:e.target.closest('[data-swipe]')?.dataset.swipe,top:window.scrollY===0}},{passive:true});app.addEventListener('touchend',e=>{if(!touch)return;const p=e.changedTouches[0],dx=p.clientX-touch.x,dy=p.clientY-touch.y;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.3){if(touch.swipe==='income'){if(e.cancelable)e.preventDefault();setIncomePage(dx<0?1:0)}else if(touch.swipe==='balance'){balancePage=dx<0?1:0;render()}}else if(dy>90&&Math.abs(dy)>Math.abs(dx)*1.3&&touch.top&&screen==='balance')refreshAll().catch(x=>notice(x.message));touch=null},{passive:false});app.addEventListener('touchcancel',()=>{touch=null},{passive:true});
 function telegramSafe(){if(!tg)return;const safe=tg.safeAreaInset||{},content=tg.contentSafeAreaInset||{};document.documentElement.style.setProperty('--tg-top',`${(safe.top||0)+(content.top||0)}px`);document.documentElement.style.setProperty('--tg-bottom',`${(safe.bottom||0)+(content.bottom||0)}px`)}

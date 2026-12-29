@@ -128,15 +128,20 @@
 .plan-key-field.active{border-color:#7955ca;background:#ebe2fa;box-shadow:inset 0 0 0 1px #7955ca}
 .plan-key-field.active span{color:#6543a8}
 
-/* Swipe reveals a separate confirmation action; no accounting mutation on swipe. */
+/* Right swipe confirms a remaining expense, left swipe opens the full editor. */
 .category-swipe{position:relative;isolation:isolate;overflow:hidden;overflow:clip}
 .category-swipe[data-category-swipe] .category-row{position:relative;z-index:1;background:var(--surface);touch-action:pan-y pinch-zoom;transform:translateX(var(--category-shift,0px));transition:transform 180ms cubic-bezier(.25,.65,.35,1);user-select:none;-webkit-user-select:none}
-.category-swipe.swipe-open{--category-shift:-56px}
+.category-swipe.swipe-open[data-swipe-side="close"]{--category-shift:56px}
+.category-swipe.swipe-open[data-swipe-side="edit"]{--category-shift:-56px}
 .category-swipe.swipe-dragging .category-row{transition:none}
-.category-close-action{position:absolute;top:3px;bottom:3px;right:0;width:52px;display:grid;place-items:center;background:#d7f0e3;color:#22734e;border-radius:12px;visibility:hidden;pointer-events:none}
-.category-swipe.swipe-dragging .category-close-action,.category-swipe.swipe-open .category-close-action{visibility:visible}
-.category-swipe.swipe-open:not(.swipe-dragging) .category-close-action{pointer-events:auto}
-.category-close-action svg{width:25px;height:25px;stroke-width:2.4}
+.category-swipe-action{position:absolute;top:3px;bottom:3px;width:52px;display:grid;place-items:center;border-radius:12px;visibility:hidden;pointer-events:none}
+.category-close-action{left:0;background:#d7f0e3;color:#22734e}
+.category-edit-action{right:0;background:#ede5fb;color:#6543a8}
+.category-swipe[data-swipe-side="close"] .category-close-action,.category-swipe[data-swipe-side="edit"] .category-edit-action{visibility:visible}
+.category-swipe.swipe-open:not(.swipe-dragging)[data-swipe-side="close"] .category-close-action,.category-swipe.swipe-open:not(.swipe-dragging)[data-swipe-side="edit"] .category-edit-action{pointer-events:auto}
+.category-swipe-action svg{width:25px;height:25px;stroke-width:2.2}
 @media(prefers-reduced-motion:reduce){.category-swipe[data-category-swipe] .category-row{transition:none}}
-
 .standalone-category{overflow:hidden;overflow:clip}
+.category-expense-label{text-align:center;color:var(--muted);font-size:13px;font-weight:650;margin-top:16px}
+.category-expense-value{margin:7px 0 20px;overflow-wrap:anywhere}
+.category-edit-keypad{margin:10px 0 14px}
