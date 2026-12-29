@@ -158,14 +158,14 @@ html.native-keyboard-open #nav{visibility:hidden;pointer-events:none}
 html.native-keyboard-open #toast{top:calc(var(--visible-top,0px) + 8px);bottom:auto}
 .modal textarea,.modal [contenteditable="true"]{font-size:16px}
 
-/* Restore the webview's native elastic edge scrolling. The backing matches
-   the current edge; the body keeps its original scrolling gradient. */
-html{background-color:var(--edge-backing,#1b1b42);overscroll-behavior-y:auto}
+/* Suppress unbounded native rubber-banding; the controlled spring is
+   applied to page content while the background and navigation stay fixed. */
+html{background-color:var(--edge-backing,#1b1b42);overscroll-behavior-y:none}
 body{overscroll-behavior-y:none}
 /* Redistribute existing padding: moving the content never changes document height. */
 :root{--app-top-padding:max(18px,calc(var(--top-safe) + 12px));--app-bottom-padding:calc(109px + var(--bottom-safe))}
 @media(min-width:640px){:root{--app-top-padding:27px}}
-#app{padding-top:calc(var(--app-top-padding) + var(--refresh-shift,0px));padding-bottom:calc(var(--app-bottom-padding) - var(--refresh-shift,0px));transition:padding-top 220ms cubic-bezier(.25,.65,.35,1),padding-bottom 220ms cubic-bezier(.25,.65,.35,1)}
+#app{padding-top:calc(var(--app-top-padding) + var(--refresh-shift,0px));padding-bottom:calc(var(--app-bottom-padding) - var(--refresh-shift,0px));transform:translateY(var(--spring-offset,0px));transition:padding-top 220ms cubic-bezier(.25,.65,.35,1),padding-bottom 220ms cubic-bezier(.25,.65,.35,1),transform 220ms cubic-bezier(.22,.75,.35,1)}
 #app.refresh-pulling{transition:none}
 #refresh-status{position:fixed;z-index:3;top:calc(var(--app-top-padding) + 4px);left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;height:30px;pointer-events:none;color:#e8e2f7;opacity:0;transition:opacity 250ms ease;visibility:hidden}
 #refresh-status[data-state="loading"],#refresh-status[data-state="success"]{opacity:1;visibility:visible}

@@ -89,6 +89,7 @@ function closeModal(){
  overlay.hidden=true;modal.innerHTML='';unlockModalPage();tg?.BackButton?.hide?.();
 }
 function openModal(title,body){
+ cancelPendingPullRefresh();cancelEdgeMomentum();
  lockModalPage();
  modal.innerHTML=`<button class="close" aria-label="Закрыть" data-action="close">×</button><h2 id="modal-title">${esc(title)}</h2>${body}`;
  overlay.hidden=false;tg?.BackButton?.show?.();modal.scrollTop=0;updateModalViewport();
@@ -103,32 +104,58 @@ const formField=(label,id,value='',type='text',extra='')=>`<label>${esc(label)}<
 const amountField=(label,id,v=0)=>formField(label,id,valueInput(v),'text','inputmode="decimal" autocomplete="off"');
 const get=id=>modal.querySelector('#'+id)?.value??'';const check=id=>!!modal.querySelector('#'+id)?.checked;const required=(x,what)=>{x=x.trim();if(!x)throw Error('Укажите '+what);return x};const nonnegative=(x)=>{const n=minor(x);if(n<0)throw Error('Сумма не может быть отрицательной');return n};
 const refreshStatus=document.querySelector('#refresh-status');
-const REFRESH_SHIFT=44,REFRESH_MIN_VISIBLE=480;
-let refreshOrigin=null,refreshMode='idle',refreshPull=0,refreshLabelTimer=0,refreshFadeTimer=0;
+const REFRESH_SHIFT=44,REFRESH_MIN_VISIBLE=480,EDGE_SPRING_LIMIT=36,REFRESH_SETTLE_MS=220;
+let refreshOrigin=null,refreshMode='idle',springOffset=0,springDragging=false,refreshSettleTimer=0,refreshLabelTimer=0,refreshFadeTimer=0;
 function updateRefreshVisual(){
  const visible=screen===refreshOrigin?refreshMode:'idle';
- const pulling=screen==='balance'&&refreshPull>0&&!refreshing;
- const shift=visible==='loading'?REFRESH_SHIFT:pulling?refreshPull:0;
- app.classList.toggle('refresh-pulling',pulling);
+ const aligned=visible==='loading'||visible==='settling';
+ const shift=aligned?REFRESH_SHIFT:Math.max(0,springOffset);
+ app.classList.toggle('refresh-pulling',springDragging&&!aligned);
  app.style.setProperty('--refresh-shift',shift+'px');
+ app.style.setProperty('--spring-offset',(aligned?0:Math.min(0,springOffset))+'px');
  refreshStatus.dataset.state=visible==='loading'?'loading':visible==='success'||visible==='fading'?visible:'idle';
  refreshStatus.setAttribute('aria-hidden',String(refreshStatus.dataset.state==='idle'));
  refreshStatus.setAttribute('aria-label',visible==='loading'?'Обновляем данные':visible==='success'||visible==='fading'?'Обновлено':'');
 }
-function startRefreshFeedback(){
+function setEdgePull(distance,dragging=false){
+ // Read the current layout before enabling the release transition so the
+ // browser animates continuously from the last finger-tracked position.
+ if(springDragging&&!dragging)app.getBoundingClientRect();
+ springOffset=distance;springDragging=dragging;updateRefreshVisual();
+}
+function dampedEdgePull(distance,limit){
+ return Math.sign(distance)*limit*(1-Math.exp(-Math.abs(distance)/48));
+}
+function cancelPendingPullRefresh(){
+ clearTimeout(refreshSettleTimer);refreshSettleTimer=0;
+ if(refreshMode==='settling'){refreshMode='idle';refreshOrigin=null}
+ setEdgePull(0);
+}
+function queuePullRefresh(){
+ if(refreshing||refreshSettleTimer)return;
  clearTimeout(refreshLabelTimer);clearTimeout(refreshFadeTimer);
- refreshOrigin=screen;refreshMode='loading';refreshPull=0;updateRefreshVisual();
+ // Ease from the exact finger position to the loading position first.
+ // No native overscroll remains to snap back beneath this animation.
+ app.getBoundingClientRect();
+ refreshOrigin=screen;refreshMode='settling';springOffset=0;springDragging=false;updateRefreshVisual();
+ refreshSettleTimer=setTimeout(()=>{
+  refreshSettleTimer=0;
+  if(screen!==refreshOrigin||!overlay.hidden){cancelPendingPullRefresh();return}
+  refreshAll().catch(x=>notice(x.message));
+ },window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:REFRESH_SETTLE_MS);
+}
+function startRefreshFeedback(){
+ clearTimeout(refreshSettleTimer);refreshSettleTimer=0;
+ clearTimeout(refreshLabelTimer);clearTimeout(refreshFadeTimer);
+ refreshOrigin=screen;refreshMode='loading';springOffset=0;springDragging=false;updateRefreshVisual();
 }
 function finishRefreshFeedback(success){
- refreshPull=0;refreshMode=success?'success':'idle';updateRefreshVisual();
+ springOffset=0;springDragging=false;refreshMode=success?'success':'idle';updateRefreshVisual();
  if(success){
   refreshLabelTimer=setTimeout(()=>{refreshMode='fading';updateRefreshVisual();
    refreshFadeTimer=setTimeout(()=>{refreshMode='idle';refreshOrigin=null;updateRefreshVisual()},260);
   },1000);
  }else refreshOrigin=null;
-}
-function setRefreshPull(distance){
- refreshPull=Math.min(REFRESH_SHIFT,Math.max(0,distance));updateRefreshVisual();
 }
 function refreshHeader(){return refreshing?'Обновляем…':state.lastRefresh?'Обновлено '+timeLabel(state.lastRefresh):'Не обновлялось'}
 function header(title){const balance=title==='Баланс',settings=title==='Отложенные';return `<header class="head${!balance&&!settings?' no-header-action':''}"><div><h1>${esc(title)}</h1>${balance?`<div class="subtle">${refreshHeader()}</div>`:''}</div>${balance?`<button class="icon-btn" data-action="refresh" aria-label="Обновить" ${refreshing?'disabled':''}>${ico('refresh')}</button>`:settings?`<button class="icon-btn" data-action="settings" aria-label="Настройки">${ico('gear')}</button>`:''}</header>`}
@@ -154,6 +181,7 @@ function renderNav(){
 function navigate(next){
  if(!NAV_ITEMS.some(([p])=>p===next))return;
  const changed=next!==screen;
+ cancelPendingPullRefresh();cancelEdgeMomentum();
  if(navMotion){navMotion.cancel();navMotion=null}
  screen=next;
  if(screen==='balance'){balancePage=0;incomePage=0}
@@ -684,10 +712,10 @@ overlay.addEventListener('click',e=>{if(e.target===overlay)closeModal()});docume
  const digit=e.key==='Backspace'?'⌫':e.key==='.'?',':e.key;
  if(/^[0-9,]$/.test(digit)||digit==='⌫'){e.preventDefault();if(edit)editCategoryPad(digit);else editPlanKeypad(digit)}
 });
-// The native backing change crosses the Telegram bridge. Select the edge
-// from the finger direction before scrolling reaches it, not after a bounce.
+// A controlled edge spring replaces unrestricted native rubber-banding.
+// Normal scrolling and momentum stay native; only the edge displacement is custom.
 const EDGE_TOP='#1b1b42',EDGE_BOTTOM='#ebe4f6';
-let edgeBacking=null,lastEdgeScroll=0,touch=null;
+let edgeBacking=null,lastEdgeScroll=0,touch=null,momentumUntil=0,momentumTimer=0;
 function setEdgeBacking(edge){
  const color=edge==='top'?EDGE_TOP:EDGE_BOTTOM;
  if(color===edgeBacking)return;
@@ -696,38 +724,49 @@ function setEdgeBacking(edge){
 }
 function scrollExtent(){return Math.max(0,root.scrollHeight-innerHeight)}
 function scrollPosition(){return Math.min(scrollExtent(),Math.max(0,window.scrollY))}
+function cancelEdgeMomentum(){
+ momentumUntil=0;clearTimeout(momentumTimer);momentumTimer=0;
+}
+function edgeMomentum(distance){
+ if(refreshing||refreshSettleTimer||touch||momentumTimer||!overlay.hidden)return;
+ momentumUntil=0;
+ setEdgePull(distance);
+ momentumTimer=setTimeout(()=>{momentumTimer=0;setEdgePull(0)},120);
+}
 function updateEdgeBacking(){
  if(modalPage||!overlay.hidden)return;
  const position=scrollPosition(),delta=position-lastEdgeScroll;
  lastEdgeScroll=position;
- // Do not let delayed scroll events undo the direction chosen by the finger.
  if(touch?.edge){setEdgeBacking(touch.edge==='top'&&position<=innerHeight?'top':'bottom');return}
- if(scrollExtent()<=1&&edgeBacking!==null)return;
- if(delta>0){setEdgeBacking('bottom');return}
- if(delta<0){setEdgeBacking(position<=innerHeight?'top':'bottom');return}
- if(edgeBacking===null)setEdgeBacking(position<=1?'top':'bottom');
+ if(delta>0)setEdgeBacking('bottom');
+ else if(delta<0)setEdgeBacking(position<=innerHeight?'top':'bottom');
+ else if(edgeBacking===null)setEdgeBacking(position<=1?'top':'bottom');
+ // A quick flick may hit the edge after the finger has lifted. Give it
+ // a small soft rebound, but never turn inertial scrolling into refresh.
+ if(!touch&&performance.now()<momentumUntil&&Math.abs(delta)>=4&&scrollExtent()>1){
+  if(delta>0&&position>=scrollExtent()-1)edgeMomentum(-Math.min(24,Math.abs(delta)*.4));
+  else if(delta<0&&position<=1)edgeMomentum(Math.min(24,Math.abs(delta)*.4));
+ }
 }
 window.addEventListener('scroll',updateEdgeBacking,{passive:true});
 window.addEventListener('resize',updateEdgeBacking,{passive:true});
 window.addEventListener('wheel',e=>{
  if(overlay.hidden&&Math.abs(e.deltaY)>Math.abs(e.deltaX))setEdgeBacking(e.deltaY>0?'bottom':'top');
 },{passive:true});
-function measurePull(gesture,p){
- const dy=p.clientY-gesture.y,dx=p.clientX-gesture.x;
- if(dy<=0||Math.abs(dy)<=Math.abs(dx)*1.3||screen!=='balance')return 0;
- // A gesture may begin partway down the page. Count only the travel
- // remaining after the starting scroll offset has been consumed, and
- // require the top to actually have been reached. This also handles a
- // fast gesture where the final scroll event follows the last touchmove.
- if(scrollPosition()>1)return 0;
- return Math.max(0,dy-gesture.startScroll);
+function measureEdgePull(gesture,p){
+ const dy=p.clientY-gesture.y,dx=p.clientX-gesture.x,position=scrollPosition();
+ if(Math.abs(dy)<=Math.abs(dx)*1.3)return 0;
+ // Travel used for ordinary scrolling does not count toward edge pull.
+ if(dy>0&&position<=1)return Math.max(0,dy-gesture.startScroll);
+ if(dy<0&&position>=scrollExtent()-1)return -Math.max(0,-dy-(gesture.startExtent-gesture.startScroll));
+ return 0;
 }
 app.addEventListener('touchstart',e=>{
- if(!overlay.hidden||e.touches.length!==1){touch=null;setRefreshPull(0);return}
+ cancelEdgeMomentum();
+ if(!overlay.hidden||e.touches.length!==1){touch=null;setEdgePull(0);return}
+ if(springOffset!==0)setEdgePull(0);
  const p=e.touches[0],position=scrollPosition();
- touch={x:p.clientX,y:p.clientY,lastY:p.clientY,startScroll:position,edge:null,swipe:e.target.closest('[data-swipe]')?.dataset.swipe,vertical:false};
- // Pre-arm the light backing even before a fast flick can reach the bottom.
- // A downward pull switches back to dark immediately on its first movement.
+ touch={x:p.clientX,y:p.clientY,lastY:p.clientY,startScroll:position,startExtent:scrollExtent(),edge:null,swipe:e.target.closest('[data-swipe]')?.dataset.swipe,vertical:false};
  if(scrollExtent()>1)setEdgeBacking('bottom');
 },{passive:true});
 app.addEventListener('touchmove',e=>{
@@ -737,32 +776,35 @@ app.addEventListener('touchmove',e=>{
   if(Math.abs(step)>=1){touch.edge=step>0?'top':'bottom';setEdgeBacking(touch.edge==='top'&&scrollPosition()<=innerHeight?'top':'bottom')}
   if(Math.abs(dy)>=12){
    touch.vertical=true;
-   const pull=measurePull(touch,p);
-   if(pull>0&&!refreshing){
+   const pull=measureEdgePull(touch,p);
+   if(pull!==0&&!refreshing&&!refreshSettleTimer){
     if(e.cancelable)e.preventDefault();
-    setRefreshPull(pull*.48);
-   }else if(refreshPull>0)setRefreshPull(0);
+    const limit=pull>0&&screen==='balance'?REFRESH_SHIFT:EDGE_SPRING_LIMIT;
+    setEdgePull(dampedEdgePull(pull,limit),true);
+   }else if(springOffset!==0)setEdgePull(0);
   }
  }
  touch.lastY=p.clientY;
 },{passive:false});
 app.addEventListener('touchend',e=>{
- if(!touch){setRefreshPull(0);return}
+ if(!touch){setEdgePull(0);return}
  const gesture=touch;touch=null;
  const p=e.changedTouches[0],dx=p.clientX-gesture.x,dy=p.clientY-gesture.y;
- const pull=measurePull(gesture,p);
- if(pull>90&&screen==='balance'){
+ const pull=measureEdgePull(gesture,p);
+ if(pull>90&&screen==='balance'&&!refreshing&&!refreshSettleTimer){
   if(e.cancelable)e.preventDefault();
-  if(!refreshing){window.scrollTo(0,0);refreshAll().catch(x=>notice(x.message))}else setRefreshPull(0);
+  queuePullRefresh();
  }else{
-  setRefreshPull(0);
+  const hadSpring=springOffset!==0;
+  setEdgePull(0);
+  if(!hadSpring&&gesture.vertical)momentumUntil=performance.now()+850;
   if(!gesture.vertical&&Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.3){
    if(gesture.swipe==='income'){if(e.cancelable)e.preventDefault();setIncomePage(dx<0?1:0)}
    else if(gesture.swipe==='balance'){balancePage=dx<0?1:0;render()}
   }
  }
 },{passive:false});
-app.addEventListener('touchcancel',()=>{touch=null;setRefreshPull(0)},{passive:true});
+app.addEventListener('touchcancel',()=>{touch=null;cancelEdgeMomentum();setEdgePull(0)},{passive:true});
 function telegramSafe(){if(!tg)return;const safe=tg.safeAreaInset||{},content=tg.contentSafeAreaInset||{};document.documentElement.style.setProperty('--tg-top',`${(safe.top||0)+(content.top||0)}px`);document.documentElement.style.setProperty('--tg-bottom',`${(safe.bottom||0)+(content.bottom||0)}px`)}
 if(tg?.initData){tg.ready();tg.expand();try{tg.setHeaderColor('#1b1b42');tg.setBottomBarColor?.('#ebe4f6');tg.disableVerticalSwipes?.();tg.BackButton?.onClick(closeModal);telegramSafe();tg.onEvent('safeAreaChanged',telegramSafe);tg.onEvent('contentSafeAreaChanged',telegramSafe);tg.onEvent('viewportChanged',scheduleModalViewport);if(tg.isVersionAtLeast?.('8.0'))tg.requestFullscreen()}catch{/* The full-screen request is platform-dependent. */}}
 render();updateEdgeBacking();updateRates();checkDrive();window.addEventListener('online',()=>checkDrive());document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDrive();else if(meta.dirty&&configReady()&&!syncing&&!conflict)syncNow().catch(()=>{})});tg?.onEvent?.('activated',()=>checkDrive());tg?.onEvent?.('deactivated',()=>{if(meta.dirty&&configReady()&&!syncing&&!conflict)syncNow().catch(()=>{})});
