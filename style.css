@@ -178,3 +178,12 @@ body{overscroll-behavior-y:none}
 .refresh-caption{display:none;font-size:12px;font-weight:650;color:#a9efc9;background:#302856;border-radius:14px;padding:6px 10px;white-space:nowrap}
 #refresh-status[data-state="success"] .refresh-caption,#refresh-status[data-state="fading"] .refresh-caption{display:block}
 @media(prefers-reduced-motion:reduce){#app,#refresh-status{transition:none}.refresh-dots i{animation:none}}
+
+/* Matching funds summaries, independent of the amount and optional conversion. */
+.balance-header-spacer{visibility:hidden;pointer-events:none}
+.balance-hero{padding-top:0}
+.funds-summary{color:white;text-align:center;padding:20px 0;touch-action:pan-y pinch-zoom}
+.funds-summary .funds-label,.funds-summary .funds-detail{line-height:18px;height:18px}
+.funds-summary .fact{white-space:nowrap}
+.funds-summary .balance-buffer{min-height:18px;line-height:18px}
+.balance-hero .funds-summary{padding-bottom:20px}
