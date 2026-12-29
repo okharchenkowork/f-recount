@@ -39,3 +39,9 @@
 /* Compact Balance top spacing and highlight only confirmed incoming amounts. */
 .balance-hero{padding-top:24px}
 .operations-card .op .sum.received{color:#22734e}
+
+/* Income pages share one stable, height-animated card with internal pagination. */
+.income-card{margin-top:10px;touch-action:pan-y pinch-zoom}
+.income-card>.dots{margin:-5px 0 5px}
+.income-card.income-resizing{overflow:hidden;overflow:clip}
+#app:has(.income-card.income-resizing){overflow-anchor:none}
