@@ -145,3 +145,15 @@
 .category-expense-label{text-align:center;color:var(--muted);font-size:13px;font-weight:650;margin-top:16px}
 .category-expense-value{margin:7px 0 20px;overflow-wrap:anywhere}
 .category-edit-keypad{margin:10px 0 14px}
+
+/* Freeze the page while a modal is open; let only the dialog scroll when typing. */
+html.modal-page-locked{overflow:hidden;overscroll-behavior:none}
+html.modal-page-locked body{position:fixed;top:var(--modal-page-top,0px);left:0;right:auto;width:calc(100% - var(--modal-scrollbar-gap,0px));min-height:var(--modal-page-height,100dvh);background-size:100% var(--modal-page-height,100dvh)}
+html.modal-page-locked #app{min-height:var(--modal-page-height,100dvh)}
+#overlay{top:var(--visible-top,0px);left:var(--visible-left,0px);right:auto;bottom:auto;width:var(--visible-width,100%);height:var(--visible-height,100dvh);overflow:hidden}
+#overlay .modal{max-height:min(92dvh,100%);min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-padding-block:12px}
+#overlay.keyboard-open{padding-top:max(8px,calc(var(--top-safe) - var(--visible-top,0px)));padding-bottom:8px}
+#overlay.keyboard-open .modal{max-height:100%;border-radius:20px}
+html.native-keyboard-open #nav{visibility:hidden;pointer-events:none}
+html.native-keyboard-open #toast{top:calc(var(--visible-top,0px) + 8px);bottom:auto}
+.modal textarea,.modal [contenteditable="true"]{font-size:16px}
