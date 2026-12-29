@@ -97,3 +97,6 @@
 .category-card.category-resizing{overflow:hidden;overflow:clip}
 .category-card.category-closing .category-arrow svg{transform:none}
 #app:has(.category-card.category-resizing){overflow-anchor:none}
+
+/* Equal 6px inset on the lower and side edges of the group-summary inset. */
+.summary-grid .summary{padding-bottom:6px}
