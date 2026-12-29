@@ -89,7 +89,7 @@ function closeModal(){
  overlay.hidden=true;modal.innerHTML='';unlockModalPage();tg?.BackButton?.hide?.();
 }
 function openModal(title,body){
- cancelPendingPullRefresh();cancelEdgeMomentum();
+ cancelPendingPullRefresh();
  lockModalPage();
  modal.innerHTML=`<button class="close" aria-label="Закрыть" data-action="close">×</button><h2 id="modal-title">${esc(title)}</h2>${body}`;
  overlay.hidden=false;tg?.BackButton?.show?.();modal.scrollTop=0;updateModalViewport();
@@ -104,32 +104,26 @@ const formField=(label,id,value='',type='text',extra='')=>`<label>${esc(label)}<
 const amountField=(label,id,v=0)=>formField(label,id,valueInput(v),'text','inputmode="decimal" autocomplete="off"');
 const get=id=>modal.querySelector('#'+id)?.value??'';const check=id=>!!modal.querySelector('#'+id)?.checked;const required=(x,what)=>{x=x.trim();if(!x)throw Error('Укажите '+what);return x};const nonnegative=(x)=>{const n=minor(x);if(n<0)throw Error('Сумма не может быть отрицательной');return n};
 const refreshStatus=document.querySelector('#refresh-status');
-const REFRESH_SHIFT=44,REFRESH_MIN_VISIBLE=480,EDGE_SPRING_LIMIT=36,REFRESH_SETTLE_MS=220;
-let refreshOrigin=null,refreshMode='idle',springOffset=0,springDragging=false,refreshSettleTimer=0,refreshLabelTimer=0,refreshFadeTimer=0;
+const REFRESH_SHIFT=44,REFRESH_MIN_VISIBLE=480,REFRESH_SETTLE_MS=220;
+let refreshOrigin=null,refreshMode='idle',refreshPull=0,refreshDragging=false,refreshSettleTimer=0,refreshLabelTimer=0,refreshFadeTimer=0;
 function updateRefreshVisual(){
  const visible=screen===refreshOrigin?refreshMode:'idle';
  const aligned=visible==='loading'||visible==='settling';
- const shift=aligned?REFRESH_SHIFT:Math.max(0,springOffset);
- app.classList.toggle('refresh-pulling',springDragging&&!aligned);
+ const shift=aligned?REFRESH_SHIFT:refreshPull;
+ app.classList.toggle('refresh-pulling',refreshDragging&&!aligned);
  app.style.setProperty('--refresh-shift',shift+'px');
- app.style.setProperty('--spring-offset',(aligned?0:Math.min(0,springOffset))+'px');
  refreshStatus.dataset.state=visible==='loading'?'loading':visible==='success'||visible==='fading'?visible:'idle';
  refreshStatus.setAttribute('aria-hidden',String(refreshStatus.dataset.state==='idle'));
  refreshStatus.setAttribute('aria-label',visible==='loading'?'Обновляем данные':visible==='success'||visible==='fading'?'Обновлено':'');
 }
-function setEdgePull(distance,dragging=false){
- // Read the current layout before enabling the release transition so the
- // browser animates continuously from the last finger-tracked position.
- if(springDragging&&!dragging)app.getBoundingClientRect();
- springOffset=distance;springDragging=dragging;updateRefreshVisual();
-}
-function dampedEdgePull(distance,limit){
- return Math.sign(distance)*limit*(1-Math.exp(-Math.abs(distance)/48));
+function setRefreshPull(distance,dragging=false){
+ if(refreshDragging&&!dragging)app.getBoundingClientRect();
+ refreshPull=Math.min(REFRESH_SHIFT,Math.max(0,distance));refreshDragging=dragging;updateRefreshVisual();
 }
 function cancelPendingPullRefresh(){
  clearTimeout(refreshSettleTimer);refreshSettleTimer=0;
  if(refreshMode==='settling'){refreshMode='idle';refreshOrigin=null}
- setEdgePull(0);
+ setRefreshPull(0);
 }
 function queuePullRefresh(){
  if(refreshing||refreshSettleTimer)return;
@@ -137,7 +131,7 @@ function queuePullRefresh(){
  // Ease from the exact finger position to the loading position first.
  // No native overscroll remains to snap back beneath this animation.
  app.getBoundingClientRect();
- refreshOrigin=screen;refreshMode='settling';springOffset=0;springDragging=false;updateRefreshVisual();
+ refreshOrigin=screen;refreshMode='settling';refreshPull=0;refreshDragging=false;updateRefreshVisual();
  refreshSettleTimer=setTimeout(()=>{
   refreshSettleTimer=0;
   if(screen!==refreshOrigin||!overlay.hidden){cancelPendingPullRefresh();return}
@@ -147,10 +141,10 @@ function queuePullRefresh(){
 function startRefreshFeedback(){
  clearTimeout(refreshSettleTimer);refreshSettleTimer=0;
  clearTimeout(refreshLabelTimer);clearTimeout(refreshFadeTimer);
- refreshOrigin=screen;refreshMode='loading';springOffset=0;springDragging=false;updateRefreshVisual();
+ refreshOrigin=screen;refreshMode='loading';refreshPull=0;refreshDragging=false;updateRefreshVisual();
 }
 function finishRefreshFeedback(success){
- springOffset=0;springDragging=false;refreshMode=success?'success':'idle';updateRefreshVisual();
+ refreshPull=0;refreshDragging=false;refreshMode=success?'success':'idle';updateRefreshVisual();
  if(success){
   refreshLabelTimer=setTimeout(()=>{refreshMode='fading';updateRefreshVisual();
    refreshFadeTimer=setTimeout(()=>{refreshMode='idle';refreshOrigin=null;updateRefreshVisual()},260);
@@ -181,11 +175,11 @@ function renderNav(){
 function navigate(next){
  if(!NAV_ITEMS.some(([p])=>p===next))return;
  const changed=next!==screen;
- cancelPendingPullRefresh();cancelEdgeMomentum();
+ cancelPendingPullRefresh();
  if(navMotion){navMotion.cancel();navMotion=null}
  screen=next;
  if(screen==='balance'){balancePage=0;incomePage=0}
- closeModal();render();window.scrollTo(0,0);setEdgeBacking('top');
+ closeModal();render();window.scrollTo(0,0);
  // The page and selection switch immediately; only the newly selected button pulses.
  if(changed&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
   const item=nav.querySelector('.nav-item.active');
@@ -672,7 +666,7 @@ async function refreshAll(){if(refreshing)return;const startedDay=localDay(),sta
 function exportDb(){const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=`Finance-${localDay()}.json`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);notice('Резервная копия без токенов')}
 let imported=null;function importDb(){openModal('Восстановить копию',`<p>Импорт заменит текущую локальную базу. При подключённой синхронизации он станет новым изменением; сперва сохраните текущую копию.</p>${button('Скачать текущую копию','export','secondary')}<label>Файл JSON<input type="file" id="import-file" accept="application/json,.json"></label>${button('Проверить и импортировать','import-confirm')}`)}
 function fullscreen(){if(tg?.initData){try{tg.expand();if(tg.isVersionAtLeast?.('8.0'))tg.requestFullscreen();else notice('Эта версия Telegram поддерживает только развёрнутый режим')}catch{notice('Полный экран недоступен на этом устройстве')}}else if(document.documentElement.requestFullscreen){document.documentElement.requestFullscreen().catch(()=>notice('Полный экран недоступен'))}else notice('Откройте приложение из Telegram')}
-async function handle(el){const action=el.dataset.action,id=el.dataset.id;switch(action){case'close':closeModal();break;case'nav':navigate(el.dataset.page);break;case'currency':second=!second;render();updateRates();break;case'balance-page':balancePage=Number(el.dataset.page);render();window.scrollTo(0,0);break;case'income-page':setIncomePage(Number(el.dataset.page));break;case'group':group=Number(el.dataset.group);render();break;case'settings':showSettings();break;case'date-currency':showDate();break;case'date-save':{const p=get('primary'),s=get('secondary'),date=check('today')?null:get('working');if(p===s)throw Error('Выберите две разные валюты');if(!check('today')&&!date)throw Error('Выберите дату');change(()=>{state.settings.primary=p;state.settings.secondary=s;state.settings.workingDate=date;month(state);});closeModal();updateRates();break}case'storage-settings':showStorages();break;case'storage-names-save':{const names=state.storages.map((x,i)=>required(get('store-'+i),'название хранилища'));change(()=>state.storages.forEach((x,i)=>x.name=names[i]));closeModal();break}case'buffer':showBuffer();break;case'buffer-save':{const v=nonnegative(get('buffer')),b=check('separate');change(()=>{state.buffer.amount=v;state.buffer.separate=b});closeModal();break}case'storage':showKeypad(id);break;case'keypad':keypadValue=keypadNext(keypadValue,el.dataset.digit);modal.querySelector('#keypad-value').textContent=keypadValue+' ₴';break;case'keypad-clear':keypadValue='0';modal.querySelector('#keypad-value').textContent='0 ₴';break;case'keypad-save':{const x=state.storages.find(x=>x.id===keypadId);if(!x||blockedManualStorage(x))break;const v=minor(keypadValue);change(()=>calculate(state).m.balances[keypadId]=v);closeModal();break}case'income-editor':showEditor();break;case'income-add':showIncome();break;case'income-edit':showIncome(id);break;case'income':showIncome(id,true);break;case'income-toggle-save':change(()=>calculate(state).m.income.find(x=>x.id===id).received=check('received'));closeModal();break;case'income-save':{const date=get('date'),amount=nonnegative(get('amount')),source=required(get('source'),'источник'),tag=get('tag').trim().replace(/^#/,'');if(!date||monthOf(date)!==calculate(state).key)throw Error('Дата должна относиться к открытому месяцу');if(amount<=0)throw Error('Укажите сумму');const v={id:id||uid(),date,amount,source,tag,received:check('received'),recurring:check('recurring')};change(()=>{const list=calculate(state).m.income,idx=list.findIndex(x=>x.id===id);if(idx>=0)list[idx]=v;else list.push(v)});showEditor();break}case'income-delete':if(confirm('Удалить эту операцию?')){change(()=>{const m=calculate(state).m;m.income=m.income.filter(x=>x.id!==id)});showEditor()}break;case'sort':openModal('Сортировка',`${[['date','По дате'],['source','По источнику'],['tag','По хэштегу'],['amount','По сумме']].map(([v,n])=>button(n+(sort===v?' ✓':''),'sort-set','list-row',`data-sort="${v}"`)).join('')}`);break;case'sort-set':sort=el.dataset.sort;closeModal();render();break;case'tag-detail':showGroupRows(el.dataset.name,'tag');break;case'source-detail':showGroupRows(el.dataset.name,'source');break;case'difference':showDifference();break;case'split-add':addSplit();break;case'split-save':{const entries=[...modal.querySelectorAll('.split-row')].map(x=>({categoryId:x.querySelector('select').value,amount:nonnegative(x.querySelector('input').value)})).filter(x=>x.amount>0);if(change(()=>distribute(state,entries,baseDiff)))closeModal();break}case'undo-allocation':if(confirm('Отменить последнее распределение?')){change(()=>undoAllocation(state));closeModal()}break;case'category-close-budget':applyCategoryClose(id,el);break;case'category-full-edit':applyCategoryEdit(id,el);break;case'category-plan-toggle':categoryPlanMode=!categoryPlanMode;render();break;case'category':if(categoryPlanMode)showCategoryPlans(id);else showCategoryExpense(id);break;case'category-expense-save':saveCategoryExpense(id);break;case'category-edit-select':if(categoryEditPad&&categoryEditPad.fields.some(f=>f[0]===el.dataset.field)){categoryEditPad.active=el.dataset.field;renderCategoryEditPad();textFocus()?.blur()}break;case'category-edit-key':editCategoryPad(el.dataset.digit);break;case'category-edit-clear':if(categoryEditPad){categoryEditPad.values[categoryEditPad.active]='0';renderCategoryEditPad();textFocus()?.blur()}break;case'plan-key-select':if(planKeypad&&['monthly','overall'].includes(el.dataset.field)){planKeypad.active=el.dataset.field;renderPlanKeypad()}break;case'plan-keypad':editPlanKeypad(el.dataset.digit);break;case'plan-keypad-clear':if(planKeypad){planKeypad.values[planKeypad.active]='0';renderPlanKeypad()}break;case'category-plans-save':saveCategoryPlans(id);break;case'category-save':saveCategory(id);break;case'detail-add':showCategoryDetail(id);break;case'detail-save':saveCategoryDetail(id);break;case'category-editor':showCategoryEditorMenu();break;case'category-editor-group':{const g=Number(el.dataset.group);if(Number.isInteger(g)&&g>=0&&g<GROUPS.length){editorGroup=g;showCategoryEditor()}break}case'category-name':showCategoryName(id);break;case'category-name-save':{const name=required(get('cat-name'),'название'),section=get('cat-section').trim();change(()=>{const m=calculate(state).m,x=m.cats.find(x=>x.id===id);if(x)Object.assign(x,{name,section});else m.cats.push({id:uid(),name,section,group:editorGroup,spent:0,budget:0,target:0,details:[]})});showCategoryEditor();break}case'category-delete':{const x=calculate(state).m.cats.find(x=>x.id===id);if(spentFor(x)||x.budget||x.target||x.food)throw Error('Категория содержит план или расходы. Сначала обнулите их.');if(confirm('Удалить пустую категорию?')){change(()=>{const m=calculate(state).m;m.cats=m.cats.filter(x=>x.id!==id)});showCategoryEditor()}break}case'savings':screen='balance';balancePage=1;closeModal();render();window.scrollTo(0,0);setEdgeBacking('top');break;case'saving-block':showSavingBlock();break;case'saving-block-edit':showSavingBlock(id);break;case'saving-block-save':{const currency=get('saving-currency').trim().toUpperCase();if(!/^[A-Z]{3}$/.test(currency))throw Error('Введите трёхбуквенный код валюты');const b=state.savings.find(x=>x.id===id);if(b?.entries.length&&b.currency!==currency)throw Error('Нельзя менять валюту непустого блока');change(()=>{if(b)b.currency=currency;else state.savings.push({id:uid(),currency,entries:[]})});closeModal();break}case'saving-block-delete':{const b=state.savings.find(x=>x.id===id);if(b.entries.length)throw Error('В блоке ещё есть записи');if(confirm('Удалить пустой блок?')){change(()=>state.savings=state.savings.filter(x=>x.id!==id));closeModal()}break}case'saving-add':showSaving(id);break;case'saving-edit':showSaving(id,el.dataset.entry);break;case'saving-save':{const b=state.savings.find(x=>x.id===id),entry=el.dataset.entry,name=required(get('saving-name'),'название'),amount=nonnegative(get('saving-amount'));change(()=>{const e=b.entries.find(x=>x.id===entry);if(e)Object.assign(e,{name,amount});else b.entries.push({id:uid(),name,amount})});closeModal();break}case'saving-delete':if(confirm('Удалить запись накоплений?')){change(()=>{const b=state.savings.find(x=>x.id===id);b.entries=b.entries.filter(x=>x.id!==el.dataset.entry)});closeModal()}break;case'google':showGoogle();break;case'google-connect':{el.disabled=true;try{await connectDrive()}catch(e){lastSyncLabel=e.message;showGoogle();notice(e.message)}break}
+async function handle(el){const action=el.dataset.action,id=el.dataset.id;switch(action){case'close':closeModal();break;case'nav':navigate(el.dataset.page);break;case'currency':second=!second;render();updateRates();break;case'balance-page':balancePage=Number(el.dataset.page);render();window.scrollTo(0,0);break;case'income-page':setIncomePage(Number(el.dataset.page));break;case'group':group=Number(el.dataset.group);render();break;case'settings':showSettings();break;case'date-currency':showDate();break;case'date-save':{const p=get('primary'),s=get('secondary'),date=check('today')?null:get('working');if(p===s)throw Error('Выберите две разные валюты');if(!check('today')&&!date)throw Error('Выберите дату');change(()=>{state.settings.primary=p;state.settings.secondary=s;state.settings.workingDate=date;month(state);});closeModal();updateRates();break}case'storage-settings':showStorages();break;case'storage-names-save':{const names=state.storages.map((x,i)=>required(get('store-'+i),'название хранилища'));change(()=>state.storages.forEach((x,i)=>x.name=names[i]));closeModal();break}case'buffer':showBuffer();break;case'buffer-save':{const v=nonnegative(get('buffer')),b=check('separate');change(()=>{state.buffer.amount=v;state.buffer.separate=b});closeModal();break}case'storage':showKeypad(id);break;case'keypad':keypadValue=keypadNext(keypadValue,el.dataset.digit);modal.querySelector('#keypad-value').textContent=keypadValue+' ₴';break;case'keypad-clear':keypadValue='0';modal.querySelector('#keypad-value').textContent='0 ₴';break;case'keypad-save':{const x=state.storages.find(x=>x.id===keypadId);if(!x||blockedManualStorage(x))break;const v=minor(keypadValue);change(()=>calculate(state).m.balances[keypadId]=v);closeModal();break}case'income-editor':showEditor();break;case'income-add':showIncome();break;case'income-edit':showIncome(id);break;case'income':showIncome(id,true);break;case'income-toggle-save':change(()=>calculate(state).m.income.find(x=>x.id===id).received=check('received'));closeModal();break;case'income-save':{const date=get('date'),amount=nonnegative(get('amount')),source=required(get('source'),'источник'),tag=get('tag').trim().replace(/^#/,'');if(!date||monthOf(date)!==calculate(state).key)throw Error('Дата должна относиться к открытому месяцу');if(amount<=0)throw Error('Укажите сумму');const v={id:id||uid(),date,amount,source,tag,received:check('received'),recurring:check('recurring')};change(()=>{const list=calculate(state).m.income,idx=list.findIndex(x=>x.id===id);if(idx>=0)list[idx]=v;else list.push(v)});showEditor();break}case'income-delete':if(confirm('Удалить эту операцию?')){change(()=>{const m=calculate(state).m;m.income=m.income.filter(x=>x.id!==id)});showEditor()}break;case'sort':openModal('Сортировка',`${[['date','По дате'],['source','По источнику'],['tag','По хэштегу'],['amount','По сумме']].map(([v,n])=>button(n+(sort===v?' ✓':''),'sort-set','list-row',`data-sort="${v}"`)).join('')}`);break;case'sort-set':sort=el.dataset.sort;closeModal();render();break;case'tag-detail':showGroupRows(el.dataset.name,'tag');break;case'source-detail':showGroupRows(el.dataset.name,'source');break;case'difference':showDifference();break;case'split-add':addSplit();break;case'split-save':{const entries=[...modal.querySelectorAll('.split-row')].map(x=>({categoryId:x.querySelector('select').value,amount:nonnegative(x.querySelector('input').value)})).filter(x=>x.amount>0);if(change(()=>distribute(state,entries,baseDiff)))closeModal();break}case'undo-allocation':if(confirm('Отменить последнее распределение?')){change(()=>undoAllocation(state));closeModal()}break;case'category-close-budget':applyCategoryClose(id,el);break;case'category-full-edit':applyCategoryEdit(id,el);break;case'category-plan-toggle':categoryPlanMode=!categoryPlanMode;render();break;case'category':if(categoryPlanMode)showCategoryPlans(id);else showCategoryExpense(id);break;case'category-expense-save':saveCategoryExpense(id);break;case'category-edit-select':if(categoryEditPad&&categoryEditPad.fields.some(f=>f[0]===el.dataset.field)){categoryEditPad.active=el.dataset.field;renderCategoryEditPad();textFocus()?.blur()}break;case'category-edit-key':editCategoryPad(el.dataset.digit);break;case'category-edit-clear':if(categoryEditPad){categoryEditPad.values[categoryEditPad.active]='0';renderCategoryEditPad();textFocus()?.blur()}break;case'plan-key-select':if(planKeypad&&['monthly','overall'].includes(el.dataset.field)){planKeypad.active=el.dataset.field;renderPlanKeypad()}break;case'plan-keypad':editPlanKeypad(el.dataset.digit);break;case'plan-keypad-clear':if(planKeypad){planKeypad.values[planKeypad.active]='0';renderPlanKeypad()}break;case'category-plans-save':saveCategoryPlans(id);break;case'category-save':saveCategory(id);break;case'detail-add':showCategoryDetail(id);break;case'detail-save':saveCategoryDetail(id);break;case'category-editor':showCategoryEditorMenu();break;case'category-editor-group':{const g=Number(el.dataset.group);if(Number.isInteger(g)&&g>=0&&g<GROUPS.length){editorGroup=g;showCategoryEditor()}break}case'category-name':showCategoryName(id);break;case'category-name-save':{const name=required(get('cat-name'),'название'),section=get('cat-section').trim();change(()=>{const m=calculate(state).m,x=m.cats.find(x=>x.id===id);if(x)Object.assign(x,{name,section});else m.cats.push({id:uid(),name,section,group:editorGroup,spent:0,budget:0,target:0,details:[]})});showCategoryEditor();break}case'category-delete':{const x=calculate(state).m.cats.find(x=>x.id===id);if(spentFor(x)||x.budget||x.target||x.food)throw Error('Категория содержит план или расходы. Сначала обнулите их.');if(confirm('Удалить пустую категорию?')){change(()=>{const m=calculate(state).m;m.cats=m.cats.filter(x=>x.id!==id)});showCategoryEditor()}break}case'savings':screen='balance';balancePage=1;closeModal();render();window.scrollTo(0,0);break;case'saving-block':showSavingBlock();break;case'saving-block-edit':showSavingBlock(id);break;case'saving-block-save':{const currency=get('saving-currency').trim().toUpperCase();if(!/^[A-Z]{3}$/.test(currency))throw Error('Введите трёхбуквенный код валюты');const b=state.savings.find(x=>x.id===id);if(b?.entries.length&&b.currency!==currency)throw Error('Нельзя менять валюту непустого блока');change(()=>{if(b)b.currency=currency;else state.savings.push({id:uid(),currency,entries:[]})});closeModal();break}case'saving-block-delete':{const b=state.savings.find(x=>x.id===id);if(b.entries.length)throw Error('В блоке ещё есть записи');if(confirm('Удалить пустой блок?')){change(()=>state.savings=state.savings.filter(x=>x.id!==id));closeModal()}break}case'saving-add':showSaving(id);break;case'saving-edit':showSaving(id,el.dataset.entry);break;case'saving-save':{const b=state.savings.find(x=>x.id===id),entry=el.dataset.entry,name=required(get('saving-name'),'название'),amount=nonnegative(get('saving-amount'));change(()=>{const e=b.entries.find(x=>x.id===entry);if(e)Object.assign(e,{name,amount});else b.entries.push({id:uid(),name,amount})});closeModal();break}case'saving-delete':if(confirm('Удалить запись накоплений?')){change(()=>{const b=state.savings.find(x=>x.id===id);b.entries=b.entries.filter(x=>x.id!==el.dataset.entry)});closeModal()}break;case'google':showGoogle();break;case'google-connect':{el.disabled=true;try{await connectDrive()}catch(e){lastSyncLabel=e.message;showGoogle();notice(e.message)}break}
  case'google-open':{if(!authUrl)throw Error('Начните подключение заново.');tg?.openLink?.(authUrl,{try_instant_view:false});break}
  case'google-check':{await checkDrive();showGoogle();break}
  case'google-confirm':{if(!authPending)throw Error('Начните подключение заново.');if(meta.accountId&&meta.accountId!==authPending.id)throw Error('Это другой Google-аккаунт. Локальная база не изменена.');const a=await authServer.confirm(authPending.id,meta.accountId);if(await acceptAuth(a)){await syncNow();if(conflict)showConflict();else{closeModal();notice('Google подключён')}}break}
@@ -712,99 +706,53 @@ overlay.addEventListener('click',e=>{if(e.target===overlay)closeModal()});docume
  const digit=e.key==='Backspace'?'⌫':e.key==='.'?',':e.key;
  if(/^[0-9,]$/.test(digit)||digit==='⌫'){e.preventDefault();if(edit)editCategoryPad(digit);else editPlanKeypad(digit)}
 });
-// A controlled edge spring replaces unrestricted native rubber-banding.
-// Normal scrolling and momentum stay native; only the edge displacement is custom.
-const EDGE_TOP='#1b1b42',EDGE_BOTTOM='#ebe4f6';
-let edgeBacking=null,lastEdgeScroll=0,touch=null,momentumUntil=0,momentumTimer=0;
-function setEdgeBacking(edge){
- const color=edge==='top'?EDGE_TOP:EDGE_BOTTOM;
- if(color===edgeBacking)return;
- edgeBacking=color;root.style.setProperty('--edge-backing',color);
- try{if(tg?.initData)tg.setBackgroundColor?.(color)}catch{}
-}
+// Ordinary scroll stops at the document boundary. Only the Balance
+// pull-to-refresh gesture displaces content; no native or custom spring.
+let touch=null;
 function scrollExtent(){return Math.max(0,root.scrollHeight-innerHeight)}
 function scrollPosition(){return Math.min(scrollExtent(),Math.max(0,window.scrollY))}
-function cancelEdgeMomentum(){
- momentumUntil=0;clearTimeout(momentumTimer);momentumTimer=0;
-}
-function edgeMomentum(distance){
- if(refreshing||refreshSettleTimer||touch||momentumTimer||!overlay.hidden)return;
- momentumUntil=0;
- setEdgePull(distance);
- momentumTimer=setTimeout(()=>{momentumTimer=0;setEdgePull(0)},120);
-}
-function updateEdgeBacking(){
- if(modalPage||!overlay.hidden)return;
- const position=scrollPosition(),delta=position-lastEdgeScroll;
- lastEdgeScroll=position;
- if(touch?.edge){setEdgeBacking(touch.edge==='top'&&position<=innerHeight?'top':'bottom');return}
- if(delta>0)setEdgeBacking('bottom');
- else if(delta<0)setEdgeBacking(position<=innerHeight?'top':'bottom');
- else if(edgeBacking===null)setEdgeBacking(position<=1?'top':'bottom');
- // A quick flick may hit the edge after the finger has lifted. Give it
- // a small soft rebound, but never turn inertial scrolling into refresh.
- if(!touch&&performance.now()<momentumUntil&&Math.abs(delta)>=4&&scrollExtent()>1){
-  if(delta>0&&position>=scrollExtent()-1)edgeMomentum(-Math.min(24,Math.abs(delta)*.4));
-  else if(delta<0&&position<=1)edgeMomentum(Math.min(24,Math.abs(delta)*.4));
- }
-}
-window.addEventListener('scroll',updateEdgeBacking,{passive:true});
-window.addEventListener('resize',updateEdgeBacking,{passive:true});
-window.addEventListener('wheel',e=>{
- if(overlay.hidden&&Math.abs(e.deltaY)>Math.abs(e.deltaX))setEdgeBacking(e.deltaY>0?'bottom':'top');
-},{passive:true});
-function measureEdgePull(gesture,p){
- const dy=p.clientY-gesture.y,dx=p.clientX-gesture.x,position=scrollPosition();
- if(Math.abs(dy)<=Math.abs(dx)*1.3)return 0;
- // Travel used for ordinary scrolling does not count toward edge pull.
- if(dy>0&&position<=1)return Math.max(0,dy-gesture.startScroll);
- if(dy<0&&position>=scrollExtent()-1)return -Math.max(0,-dy-(gesture.startExtent-gesture.startScroll));
- return 0;
+function measurePull(gesture,p){
+ const dy=p.clientY-gesture.y,dx=p.clientX-gesture.x;
+ if(dy<=0||Math.abs(dy)<=Math.abs(dx)*1.3||screen!=='balance'||scrollPosition()>1)return 0;
+ return Math.max(0,dy-gesture.startScroll);
 }
 app.addEventListener('touchstart',e=>{
- cancelEdgeMomentum();
- if(!overlay.hidden||e.touches.length!==1){touch=null;setEdgePull(0);return}
- if(springOffset!==0)setEdgePull(0);
- const p=e.touches[0],position=scrollPosition();
- touch={x:p.clientX,y:p.clientY,lastY:p.clientY,startScroll:position,startExtent:scrollExtent(),edge:null,swipe:e.target.closest('[data-swipe]')?.dataset.swipe,vertical:false};
- if(scrollExtent()>1)setEdgeBacking('bottom');
+ if(!overlay.hidden||e.touches.length!==1){touch=null;setRefreshPull(0);return}
+ if(refreshPull!==0)setRefreshPull(0);
+ const p=e.touches[0];
+ touch={x:p.clientX,y:p.clientY,startScroll:scrollPosition(),swipe:e.target.closest('[data-swipe]')?.dataset.swipe,vertical:false};
 },{passive:true});
 app.addEventListener('touchmove',e=>{
  if(!touch||e.touches.length!==1)return;
- const p=e.touches[0],dx=p.clientX-touch.x,dy=p.clientY-touch.y,step=p.clientY-touch.lastY;
- if(Math.abs(dy)>=4&&Math.abs(dy)>Math.abs(dx)*1.3){
-  if(Math.abs(step)>=1){touch.edge=step>0?'top':'bottom';setEdgeBacking(touch.edge==='top'&&scrollPosition()<=innerHeight?'top':'bottom')}
-  if(Math.abs(dy)>=12){
-   touch.vertical=true;
-   const pull=measureEdgePull(touch,p);
-   if(pull!==0&&!refreshing&&!refreshSettleTimer){
-    if(e.cancelable)e.preventDefault();
-    const limit=pull>0&&screen==='balance'?REFRESH_SHIFT:EDGE_SPRING_LIMIT;
-    setEdgePull(dampedEdgePull(pull,limit),true);
-   }else if(springOffset!==0)setEdgePull(0);
-  }
+ const p=e.touches[0],dx=p.clientX-touch.x,dy=p.clientY-touch.y;
+ if(Math.abs(dy)<12||Math.abs(dy)<=Math.abs(dx)*1.3)return;
+ touch.vertical=true;
+ if(dy>0&&scrollPosition()<=1){
+  if(e.cancelable)e.preventDefault();
+  const pull=measurePull(touch,p);
+  if(pull>0&&!refreshing&&!refreshSettleTimer)setRefreshPull(pull*.48,true);
+  else if(refreshPull!==0)setRefreshPull(0);
+ }else{
+  if(refreshPull!==0)setRefreshPull(0);
+  if(dy<0&&scrollPosition()>=scrollExtent()-1&&e.cancelable)e.preventDefault();
  }
- touch.lastY=p.clientY;
 },{passive:false});
 app.addEventListener('touchend',e=>{
- if(!touch){setEdgePull(0);return}
+ if(!touch){setRefreshPull(0);return}
  const gesture=touch;touch=null;
  const p=e.changedTouches[0],dx=p.clientX-gesture.x,dy=p.clientY-gesture.y;
- const pull=measureEdgePull(gesture,p);
- if(pull>90&&screen==='balance'&&!refreshing&&!refreshSettleTimer){
+ if(measurePull(gesture,p)>90&&!refreshing&&!refreshSettleTimer){
   if(e.cancelable)e.preventDefault();
   queuePullRefresh();
  }else{
-  const hadSpring=springOffset!==0;
-  setEdgePull(0);
-  if(!hadSpring&&gesture.vertical)momentumUntil=performance.now()+850;
+  setRefreshPull(0);
   if(!gesture.vertical&&Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.3){
    if(gesture.swipe==='income'){if(e.cancelable)e.preventDefault();setIncomePage(dx<0?1:0)}
    else if(gesture.swipe==='balance'){balancePage=dx<0?1:0;render()}
   }
  }
 },{passive:false});
-app.addEventListener('touchcancel',()=>{touch=null;cancelEdgeMomentum();setEdgePull(0)},{passive:true});
+app.addEventListener('touchcancel',()=>{touch=null;setRefreshPull(0)},{passive:true});
 function telegramSafe(){if(!tg)return;const safe=tg.safeAreaInset||{},content=tg.contentSafeAreaInset||{};document.documentElement.style.setProperty('--tg-top',`${(safe.top||0)+(content.top||0)}px`);document.documentElement.style.setProperty('--tg-bottom',`${(safe.bottom||0)+(content.bottom||0)}px`)}
-if(tg?.initData){tg.ready();tg.expand();try{tg.setHeaderColor('#1b1b42');tg.setBottomBarColor?.('#ebe4f6');tg.disableVerticalSwipes?.();tg.BackButton?.onClick(closeModal);telegramSafe();tg.onEvent('safeAreaChanged',telegramSafe);tg.onEvent('contentSafeAreaChanged',telegramSafe);tg.onEvent('viewportChanged',scheduleModalViewport);if(tg.isVersionAtLeast?.('8.0'))tg.requestFullscreen()}catch{/* The full-screen request is platform-dependent. */}}
-render();updateEdgeBacking();updateRates();checkDrive();window.addEventListener('online',()=>checkDrive());document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDrive();else if(meta.dirty&&configReady()&&!syncing&&!conflict)syncNow().catch(()=>{})});tg?.onEvent?.('activated',()=>checkDrive());tg?.onEvent?.('deactivated',()=>{if(meta.dirty&&configReady()&&!syncing&&!conflict)syncNow().catch(()=>{})});
+if(tg?.initData){tg.ready();tg.expand();try{tg.setHeaderColor('#1b1b42');tg.setBackgroundColor('#ebe4f6');tg.setBottomBarColor?.('#ebe4f6');tg.disableVerticalSwipes?.();tg.BackButton?.onClick(closeModal);telegramSafe();tg.onEvent('safeAreaChanged',telegramSafe);tg.onEvent('contentSafeAreaChanged',telegramSafe);tg.onEvent('viewportChanged',scheduleModalViewport);if(tg.isVersionAtLeast?.('8.0'))tg.requestFullscreen()}catch{/* The full-screen request is platform-dependent. */}}
+render();updateRates();checkDrive();window.addEventListener('online',()=>checkDrive());document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDrive();else if(meta.dirty&&configReady()&&!syncing&&!conflict)syncNow().catch(()=>{})});tg?.onEvent?.('activated',()=>checkDrive());tg?.onEvent?.('deactivated',()=>{if(meta.dirty&&configReady()&&!syncing&&!conflict)syncNow().catch(()=>{})});
