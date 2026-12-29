@@ -684,56 +684,76 @@ overlay.addEventListener('click',e=>{if(e.target===overlay)closeModal()});docume
  const digit=e.key==='Backspace'?'⌫':e.key==='.'?',':e.key;
  if(/^[0-9,]$/.test(digit)||digit==='⌫'){e.preventDefault();if(edit)editCategoryPad(digit);else editPlanKeypad(digit)}
 });
-// Telegram has one native backing color, while the document has two
-// different edge colors. Update the backing before a native elastic bounce.
+// The native backing change crosses the Telegram bridge. Select the edge
+// from the finger direction before scrolling reaches it, not after a bounce.
 const EDGE_TOP='#1b1b42',EDGE_BOTTOM='#ebe4f6';
-let edgeBacking=null;
+let edgeBacking=null,lastEdgeScroll=0,touch=null;
 function setEdgeBacking(edge){
  const color=edge==='top'?EDGE_TOP:EDGE_BOTTOM;
  if(color===edgeBacking)return;
  edgeBacking=color;root.style.setProperty('--edge-backing',color);
  try{if(tg?.initData)tg.setBackgroundColor?.(color)}catch{}
 }
+function scrollExtent(){return Math.max(0,root.scrollHeight-innerHeight)}
+function scrollPosition(){return Math.min(scrollExtent(),Math.max(0,window.scrollY))}
 function updateEdgeBacking(){
  if(modalPage||!overlay.hidden)return;
- const extent=document.documentElement.scrollHeight-innerHeight;
- // A non-scrolling screen has both edges at the same offset. The gesture
- // chooses its backing instead of a scroll event reversing the choice.
- if(extent<=1&&edgeBacking!==null)return;
- setEdgeBacking(window.scrollY<=32?'top':'bottom');
+ const position=scrollPosition(),delta=position-lastEdgeScroll;
+ lastEdgeScroll=position;
+ // Do not let delayed scroll events undo the direction chosen by the finger.
+ if(touch?.edge){setEdgeBacking(touch.edge==='top'&&position<=innerHeight?'top':'bottom');return}
+ if(scrollExtent()<=1&&edgeBacking!==null)return;
+ if(delta>0){setEdgeBacking('bottom');return}
+ if(delta<0){setEdgeBacking(position<=innerHeight?'top':'bottom');return}
+ if(edgeBacking===null)setEdgeBacking(position<=1?'top':'bottom');
 }
 window.addEventListener('scroll',updateEdgeBacking,{passive:true});
 window.addEventListener('resize',updateEdgeBacking,{passive:true});
-let touch=null;
+window.addEventListener('wheel',e=>{
+ if(overlay.hidden&&Math.abs(e.deltaY)>Math.abs(e.deltaX))setEdgeBacking(e.deltaY>0?'bottom':'top');
+},{passive:true});
+function measurePull(gesture,p){
+ const dy=p.clientY-gesture.y,dx=p.clientX-gesture.x;
+ if(dy<=0||Math.abs(dy)<=Math.abs(dx)*1.3||screen!=='balance')return 0;
+ // A gesture may begin partway down the page. Count only the travel
+ // remaining after the starting scroll offset has been consumed, and
+ // require the top to actually have been reached. This also handles a
+ // fast gesture where the final scroll event follows the last touchmove.
+ if(scrollPosition()>1)return 0;
+ return Math.max(0,dy-gesture.startScroll);
+}
 app.addEventListener('touchstart',e=>{
  if(!overlay.hidden||e.touches.length!==1){touch=null;setRefreshPull(0);return}
- const p=e.touches[0];
- touch={x:p.clientX,y:p.clientY,swipe:e.target.closest('[data-swipe]')?.dataset.swipe,top:window.scrollY<=1,bottom:window.scrollY+innerHeight>=document.documentElement.scrollHeight-1,vertical:false};
+ const p=e.touches[0],position=scrollPosition();
+ touch={x:p.clientX,y:p.clientY,lastY:p.clientY,startScroll:position,edge:null,swipe:e.target.closest('[data-swipe]')?.dataset.swipe,vertical:false};
+ // Pre-arm the light backing even before a fast flick can reach the bottom.
+ // A downward pull switches back to dark immediately on its first movement.
+ if(scrollExtent()>1)setEdgeBacking('bottom');
 },{passive:true});
 app.addEventListener('touchmove',e=>{
  if(!touch||e.touches.length!==1)return;
- const p=e.touches[0],dx=p.clientX-touch.x,dy=p.clientY-touch.y;
- if(Math.abs(dy)<12||Math.abs(dy)<=Math.abs(dx)*1.3)return;
- // Leave native spring scrolling intact at either boundary. Only the
- // intentional Balance pull-to-refresh gesture is handled by the app.
- if(dy>0&&window.scrollY<=1){
-  setEdgeBacking('top');
-  if(touch.top&&screen==='balance'){
-   if(e.cancelable)e.preventDefault();
+ const p=e.touches[0],dx=p.clientX-touch.x,dy=p.clientY-touch.y,step=p.clientY-touch.lastY;
+ if(Math.abs(dy)>=4&&Math.abs(dy)>Math.abs(dx)*1.3){
+  if(Math.abs(step)>=1){touch.edge=step>0?'top':'bottom';setEdgeBacking(touch.edge==='top'&&scrollPosition()<=innerHeight?'top':'bottom')}
+  if(Math.abs(dy)>=12){
    touch.vertical=true;
-   if(!refreshing)setRefreshPull(dy*.48);
+   const pull=measurePull(touch,p);
+   if(pull>0&&!refreshing){
+    if(e.cancelable)e.preventDefault();
+    setRefreshPull(pull*.48);
+   }else if(refreshPull>0)setRefreshPull(0);
   }
- }else if(dy<0&&window.scrollY+innerHeight>=document.documentElement.scrollHeight-1){
-  setEdgeBacking('bottom');
  }
+ touch.lastY=p.clientY;
 },{passive:false});
 app.addEventListener('touchend',e=>{
  if(!touch){setRefreshPull(0);return}
  const gesture=touch;touch=null;
  const p=e.changedTouches[0],dx=p.clientX-gesture.x,dy=p.clientY-gesture.y;
- if(dy>90&&Math.abs(dy)>Math.abs(dx)*1.3&&gesture.top&&screen==='balance'){
+ const pull=measurePull(gesture,p);
+ if(pull>90&&screen==='balance'){
   if(e.cancelable)e.preventDefault();
-  if(!refreshing)refreshAll().catch(x=>notice(x.message));else setRefreshPull(0);
+  if(!refreshing){window.scrollTo(0,0);refreshAll().catch(x=>notice(x.message))}else setRefreshPull(0);
  }else{
   setRefreshPull(0);
   if(!gesture.vertical&&Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.3){
