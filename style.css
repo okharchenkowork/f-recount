@@ -109,3 +109,13 @@
 .nav-pills{position:relative;isolation:isolate}
 .nav-item{position:relative}
 .nav-item.active{z-index:1}
+
+/* Plan comparison changes only the figures and tone, not card geometry. */
+.category-card .category-amount.plan-covered{color:#22734e}
+.category-card .category-amount.plan-shortfall{color:#b65c16}
+.plan-mode-button.plan-mode-active{background:#7652b5;color:white}
+
+.category-card .category-copy small,.category-card .category-amount{display:grid}
+.category-card .category-copy small>span,.category-card .category-amount>span{grid-area:1 / 1}
+.category-card .category-amount>span{justify-self:end}
+.category-card .category-measure{visibility:hidden}

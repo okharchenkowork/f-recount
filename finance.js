@@ -22,6 +22,20 @@ export function month(s,date=dayOf(s)){
  s.months[key]={balances:Object.fromEntries(s.storages.map(x=>[x.id,0])),income:source.income.filter(x=>x.recurring).map(x=>({...x,id:uid(),date:`${key}-${String(Math.min(Number(x.date.slice(-2)),daysInMonth(key))).padStart(2,'0')}`,received:false})),cats:source.cats.map(x=>({...x,spent:0,details:[]})),allocations:[]};return s.months[key];
 }
 export function budgetFor(c,key){return c.food?c.food.daily*c.food.people*daysInMonth(key)+c.food.extra:c.budget}
+// Both plans are stored in minor units. Food keeps its existing daily formula.
+export function setCategoryPlans(c,monthly,target,key){
+ if(!Number.isSafeInteger(monthly)||monthly<0||!Number.isSafeInteger(target)||target<0)throw Error('Проверьте суммы планов');
+ if(c.food){
+  if(monthly!==budgetFor(c,key)){
+   const units=c.food.people*daysInMonth(key);
+   if(!Number.isSafeInteger(units)||units<=0)throw Error('Проверьте количество человек');
+   const extra=Math.max(0,Math.min(c.food.extra,monthly));
+   const daily=Math.floor((monthly-extra)/units);
+   c.food={...c.food,daily,extra:monthly-daily*units};
+  }
+ }else c.budget=monthly;
+ c.target=target;
+}
 export const spentFor=c=>c.spent+c.details.reduce((a,b)=>a+b.amount,0);
 export function calculate(s,date=dayOf(s)){
  const key=monthOf(date),m=month(s,date),planned=m.income.reduce((a,x)=>a+x.amount,0),received=m.income.filter(x=>x.received).reduce((a,x)=>a+x.amount,0);
