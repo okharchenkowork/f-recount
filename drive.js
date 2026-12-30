@@ -5,6 +5,9 @@ export const GOOGLE_CLIENT_ID = '271882402980-ed3949bj1kg8pn625a879slb595fqd4h.a
 export const DRIVE_SCOPE='https://www.googleapis.com/auth/drive.appdata';
 const FILE_NAME='F.Recount.snapshot.json';
 const BANK_FILE='F.Recount.monobank.json';
+const DAILY_FILE='F.Recount.daily-backup.json';
+const backupDayOk=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
+const checksumOk=c=>typeof c==='string'&&/^[0-9a-f]{32}$/i.test(c);
 const API='https://www.googleapis.com/drive/v3';
 const UPLOAD='https://www.googleapis.com/upload/drive/v3/files';
 const hasDriveScope=scope=>String(scope||'').split(/\s+/).some(x=>x===DRIVE_SCOPE||x==='https://www.googleapis.com/auth/drive.appfolder');
@@ -61,7 +64,7 @@ export function snapshotHeads(files) {
   if(!revisionOk(p.rev)||p.v!=='1')throw Error('Неизвестная версия файла в Google Drive. Запись остановлена.');
   const parents=Object.keys(p).filter(k=>/^p\d+$/.test(k)).sort((a,b)=>Number(a.slice(1))-Number(b.slice(1))).map(k=>p[k]);
   if(parents.some(x=>!revisionOk(x)||x===p.rev))throw Error('Повреждена история Google Drive.');
-  const r={id:f.id,revision:p.rev,parents,created:f.modifiedTime||''};
+  const r={id:f.id,revision:p.rev,parents,created:f.modifiedTime||'',checksum:f.md5Checksum||null};
   const old=byRev.get(r.revision);
   if(old&&JSON.stringify(old.parents)!==JSON.stringify(r.parents))throw Error('Конфликт идентификаторов Google Drive.');
   if(!old)byRev.set(r.revision,r);
@@ -135,14 +138,69 @@ export class GoogleDrive {
   if(!a.user?.permissionId)throw Error('Не удалось определить аккаунт Google.');
   return {id:a.user.permissionId,label:a.user.emailAddress||a.user.displayName||'Google'};
  }
- async list(){
+ async list(cutoff=null){
+  if(cutoff!==null&&(!Number.isFinite(Date.parse(cutoff))||new Date(cutoff).toISOString()!==cutoff))throw Error('Invalid snapshot cutoff');
   let pageToken='',files=[];
   do{
-   const p=new URLSearchParams({spaces:'appDataFolder',q:"name = '"+FILE_NAME+"'",fields:'nextPageToken,files(id,modifiedTime,appProperties)',pageSize:'1000'});
+   const p=new URLSearchParams({spaces:'appDataFolder',q:"name = '"+FILE_NAME+"'"+(cutoff?" and modifiedTime <= '"+cutoff+"'":""),fields:'nextPageToken,files(id,modifiedTime,md5Checksum,appProperties)',pageSize:'1000'});
    if(pageToken)p.set('pageToken',pageToken);
    const r=await this.request(API+'/files?'+p);files.push(...(r.files||[]));pageToken=r.nextPageToken||'';
   }while(pageToken);
   return snapshotHeads(files);
+ }
+ // Daily files are separate from the immutable sync graph and the bank token.
+ async dailyBackupFiles(){
+  let pageToken='',files=[];
+  do{
+   const p=new URLSearchParams({spaces:'appDataFolder',q:"name = '"+DAILY_FILE+"'",fields:'nextPageToken,files(id,name,createdTime,md5Checksum,appProperties,spaces)',pageSize:'1000'});
+   if(pageToken)p.set('pageToken',pageToken);
+   const r=await this.request(API+'/files?'+p);
+   for(const f of r.files||[]){
+    const ref=this.dailyBackupRef(f);if(ref)files.push(ref);
+   }
+   pageToken=r.nextPageToken||'';
+  }while(pageToken);
+  return files.sort((a,b)=>b.date.localeCompare(a.date)||a.created.localeCompare(b.created)||a.id.localeCompare(b.id));
+ }
+ dailyBackupRef(f){
+  const p=f?.appProperties||{};
+  if(f?.name!==DAILY_FILE||!f.spaces?.includes('appDataFolder')||typeof f.id!=='string'||p.kind!=='daily'||p.v!=='1'||!backupDayOk(p.backupDate)||!revisionOk(p.rev)||!checksumOk(f.md5Checksum)||p.checksum!==f.md5Checksum||!Number.isFinite(Date.parse(f.createdTime)))return null;
+  const parents=Object.keys(p).filter(k=>/^p\d+$/.test(k)).sort((a,b)=>Number(a.slice(1))-Number(b.slice(1))).map(k=>p[k]);
+  if(parents.length>20||new Set(parents).size!==parents.length||parents.some(x=>!revisionOk(x)||x===p.rev))return null;
+  return {id:f.id,date:p.backupDate,revision:p.rev,parents,created:f.createdTime,checksum:f.md5Checksum};
+ }
+ async listDailyBackups(){
+  const files=await this.dailyBackupFiles();
+  return [...new Map(files.slice().reverse().map(f=>[f.date,f])).values()].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
+ }
+ async createDailyBackup(day,stillAuthorized=async()=>true,cutoff=null){
+  if(!backupDayOk(day))throw Error('Invalid backup date');
+  let files=await this.dailyBackupFiles();
+  if(new Set(files.filter(f=>f.date>day).map(f=>f.date)).size>=5)return 'done';
+  let current=files.find(f=>f.date===day);
+  if(!current){
+   const graph=await this.list(cutoff);
+   // No data yet; never prune existing backups. Do not silently pick a conflicted head.
+   if(!graph.heads.length)return 'empty';
+   if(graph.heads.length!==1)throw Error('Unresolved sync conflict');
+   const head=graph.heads[0];
+   if(!checksumOk(head.checksum))throw Error('Source checksum unavailable');
+   if(!await stillAuthorized())throw Error('Google disconnected');
+   const appProperties={v:'1',kind:'daily',backupDate:day,checksum:head.checksum,rev:head.revision,...Object.fromEntries(head.parents.map((p,i)=>['p'+i,p]))};
+   // Google copies the bytes internally. The Worker never downloads the ledger.
+   const copied=await this.request(API+'/files/'+encodeURIComponent(head.id)+'/copy?fields=id,name,createdTime,md5Checksum,spaces,appProperties&ignoreDefaultVisibility=true',
+    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:DAILY_FILE,parents:['appDataFolder'],appProperties})});
+   current=this.dailyBackupRef(copied);
+   if(!current||current.date!==day||current.revision!==head.revision||current.checksum!==head.checksum||JSON.stringify(current.parents)!==JSON.stringify(head.parents))throw Error('Google did not confirm backup');
+   files=await this.dailyBackupFiles();
+   if(!files.some(f=>f.id===current.id&&f.checksum===current.checksum))throw Error('Backup not yet visible');
+  }
+  // Keep the five most recent successful dates. Delete only positively identified daily files,
+  // never a sync revision, bank credential, or any other Drive file.
+  const keep=new Set(),dates=new Set();
+  for(const f of files){if(!dates.has(f.date)&&dates.size<5){dates.add(f.date);keep.add(f.id)}}
+  for(const f of files){if(!keep.has(f.id)){if(!await stillAuthorized())throw Error('Google disconnected');await this.request(API+'/files/'+encodeURIComponent(f.id),{method:'DELETE'})}}
+  return 'done';
  }
  async read(ref){
   const raw=await this.request(API+'/files/'+encodeURIComponent(ref.id)+'?alt=media');

@@ -24,6 +24,7 @@
     "TELEGRAM_BOT_ID": "9193234494",
     "TELEGRAM_APP_LINK": "https://t.me/finance_recount_bot?startapp&mode=fullscreen"
   },
+  "triggers": { "crons": ["* 0,1 * * *"] },
   "observability": {
     "enabled": false
   },

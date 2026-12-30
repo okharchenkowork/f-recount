@@ -1,8 +1,10 @@
+import {GoogleDrive} from './drive.js';
 // F.Recount authorization service. No ledger content or bank credentials are stored here.
 // GOOGLE_CLIENT_SECRET and TOKEN_ENCRYPTION_KEY are Cloudflare secrets, never source.
 const SCOPE='https://www.googleapis.com/auth/drive.appdata';
 const SCOPES=new Set([SCOPE,'https://www.googleapis.com/auth/drive.appfolder']);
-const TELEGRAM_KEY='e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d';
+// Public Ed25519 verification key published by Telegram in https://core.telegram.org/bots/webapps#validating-data-for-third-party-use ; not a bot token or private key.
+const TELEGRAM_PUBLIC_VERIFY_KEY='e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d';
 const AUTH_URL='https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL='https://oauth2.googleapis.com/token';
 const ABOUT_URL='https://www.googleapis.com/drive/v3/about?fields=user(permissionId,displayName,emailAddress)';
@@ -26,7 +28,7 @@ const readCookie=(r,name)=>{let result='';for(const part of (r.headers.get('Cook
 async function dbFirst(env,sql,...bind){return env.DB.prepare(sql).bind(...bind).first()}
 async function dbRun(env,sql,...bind){return env.DB.prepare(sql).bind(...bind).run()}
 function html(title,body,headers={}){return new Response('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escape(title)+'</title><body><h1>'+escape(title)+'</h1>'+body+'</body></html>',{headers:{...opts,'Content-Type':'text/html;charset=utf-8','Content-Security-Policy':"default-src 'none'; style-src 'none'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'",...headers}})}
-export async function verifyTelegram(raw,botId,keyHex=TELEGRAM_KEY,time=now()){
+export async function verifyTelegram(raw,botId,keyHex=TELEGRAM_PUBLIC_VERIFY_KEY,time=now()){
  if(typeof raw!=='string'||raw.length>12000||!/^\d+$/.test(String(botId)))throw new HttpError(401,'telegram_auth');
  const p=new URLSearchParams(raw),entries=[...p];check(entries.length===new Set(entries.map(x=>x[0])).size,401,'telegram_auth');
  const sig=p.get('signature'),date=Number(p.get('auth_date'));
@@ -115,7 +117,39 @@ async function api(req,env,url){const input=await parse(req,env.APP_ORIGIN),auth
  if(url.pathname==='/api/cancel'&&auth.mode==='tg'){await dbRun(env,'DELETE FROM flows WHERE owner=?',auth.owner);return json({ok:true})}
  throw new HttpError(404,'not_found')
 }
-export default {async fetch(req,env){
+// A lightweight, one-account-per-minute queue keeps the cron within the free Worker limits.
+const dailyJobSchema="CREATE TABLE IF NOT EXISTS daily_backup_jobs(account_id TEXT PRIMARY KEY, day TEXT NOT NULL, attempts INTEGER NOT NULL, status TEXT NOT NULL, claimed INTEGER NOT NULL, owner TEXT NOT NULL)";
+export function kyivBackupWindow(ms){
+ const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms)).map(p=>[p.type,p.value]));
+ return parts.hour==='03'?parts.year+'-'+parts.month+'-'+parts.day:null;
+}
+export async function runDailyBackup(env,scheduledTime=Date.now()){
+ const day=kyivBackupWindow(scheduledTime);
+ if(!day)return 'outside_window';
+ await dbRun(env,dailyJobSchema);
+ const time=now();
+ const row=await dbFirst(env,`SELECT g.owner,g.account_id FROM grants g LEFT JOIN daily_backup_jobs b ON b.account_id=g.account_id
+  WHERE (g.owner LIKE 'tg:%' OR EXISTS (SELECT 1 FROM sessions s WHERE s.owner=g.owner AND s.expires>?))
+  AND (b.day IS NULL OR b.day<? OR (b.day=? AND b.attempts<3 AND (b.status='retry' OR (b.status='running' AND b.claimed<?))))
+  ORDER BY CASE WHEN b.day=? THEN b.attempts ELSE 0 END, g.account_id, CASE WHEN b.owner=g.owner THEN 1 ELSE 0 END, g.updated DESC LIMIT 1`,time,day,day,time-900,day);
+ if(!row){await dbRun(env,"DELETE FROM daily_backup_jobs WHERE NOT EXISTS (SELECT 1 FROM grants g WHERE g.account_id=daily_backup_jobs.account_id AND (g.owner LIKE 'tg:%' OR EXISTS (SELECT 1 FROM sessions s WHERE s.owner=g.owner AND s.expires>?)))",time);return 'idle'}
+ const claim=await dbRun(env,`INSERT INTO daily_backup_jobs(account_id,day,attempts,status,claimed,owner) VALUES(?,?,1,'running',?,?)
+  ON CONFLICT(account_id) DO UPDATE SET day=excluded.day,attempts=CASE WHEN daily_backup_jobs.day=excluded.day THEN daily_backup_jobs.attempts+1 ELSE 1 END,status='running',claimed=excluded.claimed,owner=excluded.owner
+  WHERE daily_backup_jobs.day<excluded.day OR (daily_backup_jobs.day=excluded.day AND daily_backup_jobs.attempts<3 AND (daily_backup_jobs.status='retry' OR (daily_backup_jobs.status='running' AND daily_backup_jobs.claimed<?)))`,row.account_id,day,time,row.owner,time-900);
+ if(!claim.meta?.changes)return 'busy';
+ const mark=status=>dbRun(env,'UPDATE daily_backup_jobs SET status=? WHERE account_id=? AND day=? AND claimed=? AND owner=?',status,row.account_id,day,time,row.owner);
+ const authorized=async()=>!!await dbFirst(env,"SELECT 1 FROM grants g WHERE g.owner=? AND g.account_id=? AND (g.owner LIKE 'tg:%' OR EXISTS (SELECT 1 FROM sessions s WHERE s.owner=g.owner AND s.expires>?))",row.owner,row.account_id,now());
+ let client;
+ try{
+  const grant=await grantToken(env,row.owner,row.account_id);
+  if(!grant.connected||grant.account.id!==row.account_id||!await authorized())throw Error('Disconnected');
+  client=new GoogleDrive(grant.token);
+  const cutoff=new Date(Math.floor(scheduledTime/3600000)*3600000).toISOString();
+  const result=await client.createDailyBackup(day,authorized,cutoff);
+  await mark('done');return result;
+ }catch{await mark('retry');return 'retry'}finally{client?.close()}
+}
+export default {async scheduled(controller,env,ctx){ctx.waitUntil(runDailyBackup(env,controller.scheduledTime))},async fetch(req,env){
  const url=new URL(req.url);
  if(url.origin!==env.APP_ORIGIN)return json({error:'wrong_origin'},403);
  try{
