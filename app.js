@@ -42,10 +42,11 @@ function textFocus(){
 }
 function keepModalFieldVisible(field){
  if(!field||!modal.contains(field))return;
- const r=field.getBoundingClientRect(),box=modal.getBoundingClientRect(),gap=12;
+ const scroller=field.closest('.expense-sheet-body')||modal;
+ const r=field.getBoundingClientRect(),box=scroller.getBoundingClientRect(),gap=12;
  // Scroll only the modal, never scrollIntoView() on the document itself.
- if(r.bottom>box.bottom-gap)modal.scrollTop+=r.bottom-box.bottom+gap;
- else if(r.top<box.top+gap)modal.scrollTop-=box.top+gap-r.top;
+ if(r.bottom>box.bottom-gap)scroller.scrollTop+=r.bottom-box.bottom+gap;
+ else if(r.top<box.top+gap)scroller.scrollTop-=box.top+gap-r.top;
 }
 function updateModalViewport(){
  modalViewportFrame=0;
@@ -87,16 +88,48 @@ function unlockModalPage(){
 function closeModal(){
  hideTextPad();
  if(modal.contains(document.activeElement))document.activeElement.blur();
- overlay.hidden=true;overlay.classList.remove('category-editor-full');modal.innerHTML='';unlockModalPage();tg?.BackButton?.hide?.();
+ overlay.hidden=true;overlay.classList.remove('category-editor-full','expense-sheet');modal.innerHTML='';unlockModalPage();tg?.BackButton?.hide?.();
 }
 function openModal(title,body,full=false){
  hideTextPad();
  cancelPendingPullRefresh();
  lockModalPage();
- overlay.classList.toggle('category-editor-full',full);
+ overlay.classList.toggle('category-editor-full',full===true);
+ overlay.classList.toggle('expense-sheet',full==='expense');
  modal.innerHTML=`<button class="close" aria-label="Закрыть" data-action="close">×</button><h2 id="modal-title">${esc(title)}</h2>${body}`;
+ if(full==='expense')arrangeExpenseSheet();
  prepareTextFields();overlay.hidden=false;tg?.BackButton?.show?.();modal.scrollTop=0;updateModalViewport();
 }
+// Category expense dialogs are bottom sheets. Only their content scrolls;
+// Both kinds of keyboard and their actions stay at the bottom.
+function arrangeExpenseSheet(){
+ const pad=modal.querySelector('.category-edit-keypad');
+ const keys=modal.querySelector('.keypad');
+ let keyboard=null,actions=null,preview=null;
+ if(keys){
+  keyboard=keys.closest('.detail-keyboard-frame');
+  if(!keyboard){
+   keyboard=document.createElement('div');keyboard.className='detail-keyboard-frame';
+   const stage=document.createElement('div');stage.className='detail-keyboard-stage';
+   stage.append(keys);keyboard.append(stage);
+  }
+  actions=pad?.querySelector('.button-row')||modal.querySelector('.button-row');
+  preview=modal.querySelector('#dynamic-plan-summary');
+  keyboard.remove();actions?.remove();preview?.remove();pad?.remove();
+ }
+ const body=document.createElement('div');body.className='expense-sheet-body';
+ body.append(...modal.childNodes);modal.append(body);
+ if(keyboard){
+  const footer=document.createElement('div');
+  // Retain the numeric keypad container for input dispatch; plan-only forms
+  // use their own dispatch path rather than the expense editor.
+  footer.className=pad?'category-edit-keypad expense-sheet-footer':'expense-sheet-footer';
+  if(preview)footer.append(preview);
+  if(actions)footer.append(actions);
+  footer.append(keyboard);modal.append(footer);
+ }
+}
+function openExpenseModal(title,body){openModal(title,body,'expense')}
 window.visualViewport?.addEventListener('resize',scheduleModalViewport,{passive:true});
 window.visualViewport?.addEventListener('scroll',scheduleModalViewport,{passive:true});
 window.addEventListener('resize',scheduleModalViewport,{passive:true});
@@ -688,7 +721,7 @@ function showCategoryExpense(id){
  const label=x.food?'Всего потрачено':'Потрачено вручную';
  createCategoryEditPad(c,x,'expense',[['spent',label,x.food?spentFor(x):x.spent]]);
  const detail=x.food?0:x.details.reduce((a,y)=>a+y.amount,0);
- openModal(x.name,`<div class="category-expense-label">${label}</div><div class="amount-display category-expense-value" id="category-expense-value"></div>${detail?`<p class="small-note">Подробные расходы: ${fmt(detail,'UAH','UAH')} (сохраняются отдельно).</p>`:''}${categoryEditKeys('category-expense-save',id,'OK')}`);
+ openExpenseModal(x.name,`<div class="category-expense-label">${label}</div><div class="amount-display category-expense-value" id="category-expense-value"></div>${detail?`<p class="small-note">Подробные расходы: ${fmt(detail,'UAH','UAH')} (сохраняются отдельно).</p>`:''}${categoryEditKeys('category-expense-save',id,'OK')}`);
  renderCategoryEditPad();
 }
 function showCategory(id){
@@ -697,7 +730,7 @@ function showCategory(id){
  createCategoryEditPad(c,x,'full',fields);
  categoryEditPad.dynamic=!!x.food;
  const footer=x.food?`<div class="dynamic-plan-summary" id="dynamic-plan-summary"><span>План месяца</span><div class="dynamic-plan-line"><small></small><strong></strong></div></div>`:`<div class="summary-box"><p><span>Детализировано</span><b>${fmt(x.details.reduce((a,y)=>a+y.amount,0))}</b></p><p><span>Осталось</span><b>${fmt(budgetFor(x,c.key)-spentFor(x))}</b></p></div>${x.details.map(d=>`<div class="list-row"><span>${esc(d.note||'Расход')}<small> · ${esc(d.date)}</small></span><b>${fmt(d.amount)}</b></div>`).join('')}${button('+ Подробный расход','detail-add','secondary',`data-id="${esc(id)}"`)}`;
- openModal(x.name,`${categoryEditFields()}${x.food?footer:''}${categoryEditKeys('category-save',id)}${x.food?'':footer}`);
+ openExpenseModal(x.name,`${categoryEditFields()}${x.food?footer:''}${categoryEditKeys('category-save',id)}${x.food?'':footer}`);
  renderCategoryEditPad();
 }
 function categoryEditTarget(id,mode){
@@ -711,12 +744,12 @@ function saveCategoryExpense(id){
 }
 function showDetailedExpenses(id){
  const c=calculate(state),x=c.m.cats.find(x=>x.id===id);if(!x)return;if(x.food){showCategoryExpense(id);return}
- openModal(x.name,`<div class="income-detail-total"><span>Всего потрачено</span><strong>${fmt(spentFor(x))}</strong></div><div class="detailed-expense-list">${x.spent? `<button class="list-row" data-action="detail-manual" data-id="${esc(id)}"><span>Общий расход</span><b>${fmt(x.spent)}</b></button>`:''}${x.details.map(d=>`<${d.allocationId?'div':'button'} class="list-row" ${d.allocationId?'':`data-action="detail-edit" data-id="${esc(id)}" data-entry="${esc(d.id)}"`}><span>${esc(d.note||'Расход')}<small> · ${esc(d.date)}</small></span><b>${fmt(d.amount)}</b></${d.allocationId?'div':'button'}>`).join('')||(!x.spent?'<div class="empty">Нет расходов.</div>':'')}</div>${button('+ Добавить расход','detail-add','solid',`data-id="${esc(id)}" data-return="details"`)}`);
+ openExpenseModal(x.name,`<div class="income-detail-total"><span>Всего потрачено</span><strong>${fmt(spentFor(x))}</strong></div><div class="detailed-expense-list">${x.spent? `<button class="list-row" data-action="detail-manual" data-id="${esc(id)}"><span>Общий расход</span><b>${fmt(x.spent)}</b></button>`:''}${x.details.map(d=>`<${d.allocationId?'div':'button'} class="list-row" ${d.allocationId?'':`data-action="detail-edit" data-id="${esc(id)}" data-entry="${esc(d.id)}"`}><span>${esc(d.note||'Расход')}<small> · ${esc(d.date)}</small></span><b>${fmt(d.amount)}</b></${d.allocationId?'div':'button'}>`).join('')||(!x.spent?'<div class="empty">Нет расходов.</div>':'')}</div>${button('+ Добавить расход','detail-add','solid',`data-id="${esc(id)}" data-return="details"`)}`);
 }
 function showDetailedManual(id){
  const c=calculate(state),x=c.m.cats.find(x=>x.id===id);if(!x)return;if(x.food){showCategoryExpense(id);return}
  createCategoryEditPad(c,x,'expense',[['spent','Общий расход',x.spent]]);
- openModal(x.name,`<div class="category-expense-label">Общий расход</div><div class="amount-display category-expense-value" id="category-expense-value"></div>${categoryEditKeys('detail-manual-save',id,'OK')}${button('Назад','details-open','secondary',`data-id="${esc(id)}"`)}`);renderCategoryEditPad();
+ openExpenseModal(x.name,`<div class="category-expense-label">Общий расход</div><div class="amount-display category-expense-value" id="category-expense-value"></div>${categoryEditKeys('detail-manual-save',id,'OK')}${button('Назад','details-open','secondary',`data-id="${esc(id)}"`)}`);renderCategoryEditPad();
 }
 function showCategoryDetail(id,entry='',returnTo='full'){
  const c=calculate(state),x=c.m.cats.find(x=>x.id===id);if(!x)return;if(x.food){showCategoryExpense(id);return}
@@ -724,10 +757,10 @@ function showCategoryDetail(id,entry='',returnTo='full'){
  if(entry&&!d)throw Error('Расход не найден');
  createCategoryEditPad(c,x,'detail',[['amount','Сумма в грн',d?.amount||0]]);
  categoryEditPad.entry=entry;categoryEditPad.returnTo=returnTo;
- openModal(d?'Изменить расход':'Подробный расход',`${formField('Описание','detail-note',d?.note||'')}${categoryEditFields()}${categoryEditKeys('detail-save',id,d?'Сохранить':'Добавить',true)}${d?button('Удалить','detail-delete','danger',`data-id="${esc(id)}" data-entry="${esc(entry)}"`):''}`);
+ openExpenseModal(d?'Изменить расход':'Подробный расход',`${formField('Описание','detail-note',d?.note||'')}${categoryEditFields()}${categoryEditKeys('detail-save',id,d?'Сохранить':'Добавить',true)}${d?button('Удалить','detail-delete','danger',`data-id="${esc(id)}" data-entry="${esc(entry)}"`):''}`);
  const header=document.createElement('div');header.className='detail-dialog-header';
  header.innerHTML=button('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>','detail-back','detail-dialog-back',`data-id="${esc(id)}" aria-label="Назад"`);
- header.append(modal.querySelector('#modal-title'),modal.querySelector('.close'));modal.prepend(header);
+ header.append(modal.querySelector('#modal-title'),modal.querySelector('.close'));modal.querySelector('.expense-sheet-body').prepend(header);
  renderCategoryEditPad();
 }
 function saveCategoryDetail(id){
@@ -755,7 +788,7 @@ function showCategoryPlans(id){
  if(!x)return;
  if(x.food){showCategory(id);return}
  planKeypad={id,key:c.key,active:'monthly',values:{monthly:valueInput(budgetFor(x,c.key)),overall:valueInput(x.target??0)}};
- openModal(x.name,`<div class="plan-key-fields">${[['monthly','План на месяц'],['overall','Общий план']].map(([field,label])=>`<button class="plan-key-field" data-action="plan-key-select" data-field="${field}" aria-pressed="false"><span>${label}</span><strong></strong></button>`).join('')}</div>${keypadHtml('plan-keypad')}<div class="button-row">${button('Очистить','plan-keypad-clear','secondary')}${button('Сохранить','category-plans-save','solid',`data-id="${esc(id)}" data-keypad-save-label="Сохранить"`)}</div>`);
+ openExpenseModal(x.name,`<div class="plan-key-fields">${[['monthly','План на месяц'],['overall','Общий план']].map(([field,label])=>`<button class="plan-key-field" data-action="plan-key-select" data-field="${field}" aria-pressed="false"><span>${label}</span><strong></strong></button>`).join('')}</div>${keypadHtml('plan-keypad')}<div class="button-row">${button('Очистить','plan-keypad-clear','secondary')}${button('Сохранить','category-plans-save','solid',`data-id="${esc(id)}" data-keypad-save-label="Сохранить"`)}</div>`);
  renderPlanKeypad();
 }
 function editPlanKeypad(d){

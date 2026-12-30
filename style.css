@@ -309,3 +309,39 @@ html.custom-textpad-open #toast{top:calc(var(--visible-top,0px) + max(8px,var(--
  .detail-keyboard-stage .textpad-footer{height:24px}
  .detail-keyboard-stage .textpad-bottom .textpad-space{padding-top:6px}
 }
+
+/* Expense-entry bottom sheets: content and controls above a full-width,
+   bottom-anchored keyboard. Match the existing fullscreen text keyboard. */
+#overlay.expense-sheet{align-items:flex-end;justify-content:center;padding:max(8px,calc(var(--top-safe) - var(--visible-top,0px))) 0 0}
+#overlay.expense-sheet .modal{
+ width:100%;max-width:none;max-height:100%;padding:0;
+ display:flex;flex-direction:column;overflow:hidden;
+ border-radius:26px 26px 0 0;animation:expense-sheet-enter .24s cubic-bezier(.2,.75,.3,1);
+}
+@keyframes expense-sheet-enter{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.expense-sheet-body{flex:1 1 auto;min-height:0;overflow:auto;padding:19px 19px 10px;overscroll-behavior:contain;scroll-padding-block:12px;-webkit-overflow-scrolling:touch}
+.expense-sheet-body:last-child{padding-bottom:max(19px,var(--bottom-safe))}
+.expense-sheet-footer{flex:0 0 auto;min-width:0;margin:0;--kb-base:min(100vw,450px);--expense-kb-bottom:max(calc(var(--kb-base)*.028),calc(var(--bottom-safe) - var(--kb-base)*.055));--expense-kb-height:calc(var(--kb-base)*.815 + var(--expense-kb-bottom))}
+#overlay.expense-sheet .expense-sheet-footer>.button-row{margin:4px 19px 12px}
+.expense-sheet-footer .detail-keyboard-stage{height:var(--expense-kb-height)}
+.expense-sheet-footer .detail-keyboard-stage>.keypad{padding:0 19px max(10px,var(--bottom-safe));height:100%;gap:8px}
+.expense-sheet-footer .detail-keyboard-stage>.keypad button{min-height:0}
+.expense-sheet-footer .detail-keyboard-stage>.textpad{
+ --kb-base:min(100vw,450px);--text-key-height:calc(var(--kb-base)*.11);--kb-gap:calc(var(--kb-base)*.028);--kb-side:calc(var(--kb-base)*.017);--kb-key-gap:calc(var(--kb-base)*.015);
+ padding:calc(var(--kb-base)*.021) var(--kb-side) var(--expense-kb-bottom);
+ border-radius:calc(var(--kb-base)*.055) calc(var(--kb-base)*.055) 0 0;box-shadow:0 -1px 12px #19173520;
+}
+.expense-sheet-footer .detail-keyboard-stage .textpad-toolbar{height:calc(var(--kb-base)*.084)}
+.expense-sheet-footer .detail-keyboard-stage .textpad-footer{height:calc(var(--kb-base)*.13)}
+.expense-sheet-footer .detail-keyboard-stage .textpad-bottom .textpad-space{padding-top:19px}
+#overlay.expense-sheet.keyboard-open .modal{border-radius:26px 26px 0 0}
+@media(max-height:500px){
+ .expense-sheet-footer{--expense-kb-height:calc(4*clamp(26px,7vh,34px) + 22px + 24px + 25px + 4px + max(5px,var(--bottom-safe)))}
+ .expense-sheet-footer .detail-keyboard-stage>.textpad{--text-key-height:clamp(26px,7vh,34px);--kb-gap:5px;--kb-side:4px;--kb-key-gap:5px;padding:4px 4px max(5px,var(--bottom-safe))}
+ .expense-sheet-footer .detail-keyboard-stage .textpad-toolbar{height:22px}
+ .expense-sheet-footer .detail-keyboard-stage .textpad-footer{height:24px}
+ .expense-sheet-footer .detail-keyboard-stage .textpad-bottom .textpad-space{padding-top:6px}
+ .expense-sheet-footer .detail-keyboard-stage>.keypad{padding-bottom:max(5px,var(--bottom-safe));gap:5px}
+}
+.expense-sheet-footer>.dynamic-plan-summary{margin:4px 19px 6px}
+@media(max-height:500px){.expense-sheet-footer>.dynamic-plan-summary{padding:6px 13px;gap:0}.expense-sheet-footer>.dynamic-plan-summary .dynamic-plan-line strong{font-size:21px}}
