@@ -756,14 +756,17 @@ function categoryEditKeys(saveAction,id,label='Сохранить',shared=false)
  const keys=keypadHtml('category-edit-key');
  return `<div class="category-edit-keypad">${shared?`<div class="detail-keyboard-frame"><div class="detail-keyboard-stage">${keys}</div></div>`:keys}<div class="button-row">${button('Очистить','category-edit-clear','secondary')}${button(label,saveAction,'solid',`data-id="${esc(id)}" data-keypad-save-label="${esc(label)}"`)}</div></div>`;
 }
+function categoryExpenseTotal(value,editable=false){
+ return `<div class="income-detail-total category-expense-total${editable?'':' category-expense-total-divided'}"><span>Всего потрачено</span><strong${editable?' id="category-expense-value"':''}>${value}</strong></div>`;
+}
 function showCategoryExpense(id){
  const c=calculate(state),x=c.m.cats.find(x=>x.id===id);if(!x)return;
  closeOtherCategorySwipes();
  if(!x.food&&x.expenseMode==='detailed'){showDetailedExpenses(id);return}
- const label='Потрачено';
+ const label='Всего потрачено';
  createCategoryEditPad(c,x,'expense',[['spent',label,x.food?spentFor(x):x.spent]]);
  const detail=x.food?0:x.details.reduce((a,y)=>a+y.amount,0);
- openExpenseModal(x.name,`${categoryEditFields()}${detail?`<p class="small-note">Подробные расходы: ${fmt(detail,'UAH','UAH')} (сохраняются отдельно).</p>`:''}${categoryEditKeys('category-expense-save',id,'OK')}`);
+ openExpenseModal(x.name,`${categoryExpenseTotal('',true)}${detail?`<p class="small-note">Подробные расходы: ${fmt(detail,'UAH','UAH')} (сохраняются отдельно).</p>`:''}${categoryEditKeys('category-expense-save',id,'OK')}`);
  renderCategoryEditPad();
 }
 function showCategory(id){
@@ -786,7 +789,7 @@ function saveCategoryExpense(id){
 }
 function showDetailedExpenses(id){
  const c=calculate(state),x=c.m.cats.find(x=>x.id===id);if(!x)return;if(x.food){showCategoryExpense(id);return}
- openExpenseModal(x.name,`<div class="income-detail-total"><span>Всего потрачено</span><strong>${fmt(spentFor(x))}</strong></div><div class="detailed-expense-list">${x.spent? `<button class="list-row" data-action="detail-manual" data-id="${esc(id)}"><span>Общий расход</span><b>${fmt(x.spent)}</b></button>`:''}${x.details.map(d=>`<${d.allocationId?'div':'button'} class="list-row" ${d.allocationId?'':`data-action="detail-edit" data-id="${esc(id)}" data-entry="${esc(d.id)}"`}><span>${esc(d.note||'Расход')}<small> · ${esc(d.date)}</small></span><b>${fmt(d.amount)}</b></${d.allocationId?'div':'button'}>`).join('')||(!x.spent?'<div class="empty">Нет расходов.</div>':'')}</div>${button('+ Добавить расход','detail-add','solid',`data-id="${esc(id)}" data-return="details"`)}`);
+ openExpenseModal(x.name,`${categoryExpenseTotal(fmt(spentFor(x)))}<div class="detailed-expense-list">${x.spent? `<button class="list-row" data-action="detail-manual" data-id="${esc(id)}"><span>Общий расход</span><b>${fmt(x.spent)}</b></button>`:''}${x.details.map(d=>`<${d.allocationId?'div':'button'} class="list-row" ${d.allocationId?'':`data-action="detail-edit" data-id="${esc(id)}" data-entry="${esc(d.id)}"`}><span>${esc(d.note||'Расход')}<small> · ${esc(d.date)}</small></span><b>${fmt(d.amount)}</b></${d.allocationId?'div':'button'}>`).join('')||(!x.spent?'<div class="empty">Нет расходов.</div>':'')}</div>${button('+ Добавить расход','detail-add','solid',`data-id="${esc(id)}" data-return="details"`)}`);
 }
 function showDetailedManual(id){
  const c=calculate(state),x=c.m.cats.find(x=>x.id===id);if(!x)return;if(x.food){showCategoryExpense(id);return}
