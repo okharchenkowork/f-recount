@@ -204,8 +204,8 @@ body{overscroll-behavior-y:none}
 .textpad-toolbar{gap:var(--kb-key-gap);padding:0 3px;height:calc(var(--kb-base)*.084)}
 .textpad-toolbar .textpad-key{height:100%;font-size:15px;font-weight:500;box-shadow:none;background:transparent}
 .textpad[data-layout=en] .textpad-second{padding-inline:calc((100% - var(--kb-key-gap))/20)}
-.textpad[data-layout=en] .textpad-third .textpad-shift,.textpad[data-layout=en] .textpad-third .textpad-delete,
-.textpad[data-layout=ru] .textpad-third .textpad-shift,.textpad[data-layout=ru] .textpad-third .textpad-delete{flex:0 0 calc((100% - 8*var(--kb-key-gap))*.15);background:#c9c2d3}
+.textpad[data-layout=en] .textpad-third .textpad-shift,.textpad[data-layout=en] .textpad-third .textpad-delete{flex:0 0 calc((100% - 8*var(--kb-key-gap))*.15);background:#c9c2d3}
+.textpad[data-layout=ru] .textpad-third .textpad-shift,.textpad[data-layout=ru] .textpad-third .textpad-delete{flex:1;background:#c9c2d3}
 .textpad-shift,.textpad-delete,.textpad-done{display:grid;place-items:center;font-size:23px;font-weight:500}
 .textpad-shift svg,.textpad-delete svg{width:min(20px,86%);height:20px}.textpad-done svg{width:24px;height:24px}
 .textpad[data-layout=symbols] .textpad-third .textpad-wide{flex:1.8}
