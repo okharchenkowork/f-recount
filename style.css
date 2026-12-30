@@ -316,7 +316,7 @@ html.custom-textpad-open #toast{top:calc(var(--visible-top,0px) + max(8px,var(--
 #overlay.expense-sheet .modal{
  width:100%;max-width:none;max-height:100%;padding:0;
  display:flex;flex-direction:column;overflow:hidden;
- border-radius:26px 26px 0 0;animation:expense-sheet-enter .24s cubic-bezier(.2,.75,.3,1);
+ border-radius:26px 26px 0 0;animation:expense-sheet-enter .34s cubic-bezier(.25,.65,.35,1);
 }
 @keyframes expense-sheet-enter{from{transform:translateY(100%)}to{transform:translateY(0)}}
 .expense-sheet-body{flex:1 1 auto;min-height:0;overflow:auto;padding:19px 19px 10px;overscroll-behavior:contain;scroll-padding-block:12px;-webkit-overflow-scrolling:touch}
@@ -361,12 +361,17 @@ html.custom-textpad-open #toast{top:calc(var(--visible-top,0px) + max(8px,var(--
  padding:0 0 0 3px;border:0;border-radius:0;box-shadow:none;
  background:transparent;outline:none;
 }
-.modal .expense-note-field:has(input:focus-visible){outline:3px solid #9e7bed;outline-offset:2px}
-.modal .expense-note-field.active:has(input:focus-visible){outline:none}
+/* Focus stays on the row; never add a second outline around the text input,
+   including the focus event that precedes a touch or mouse click. */
+.modal .expense-note-field,.modal .expense-note-field input{-webkit-tap-highlight-color:transparent}
+.modal .expense-note-field input{-webkit-appearance:none;appearance:none}
+.modal .expense-note-field input:focus,.modal .expense-note-field input:focus-visible{outline:none;border:0;box-shadow:none;background:transparent}
+.modal .expense-note-field:focus-within{border-color:#7955ca;background:#ebe2fa;box-shadow:inset 0 0 0 1px #7955ca;outline:none}
+.modal .expense-note-field:focus-within>span{color:#6543a8}
 .expense-sheet .category-edit-fields>[data-field="amount"],
 .expense-sheet .category-edit-fields>[data-field="spent"],
 .modal .category-edit-fields .expense-note-field{min-height:53px}
 
 /* Shared category total: centered label and amount without a colored card. */
 .modal .category-expense-total{background:transparent;border-radius:0}
-.modal .category-expense-total-divided{border-bottom:1px solid #eae4f1}
+.modal .category-expense-total-divided{border-bottom:2px solid #eae4f1}

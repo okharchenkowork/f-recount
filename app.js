@@ -109,8 +109,8 @@ function closeModal(immediate=false){
  stopExpenseSheetMotion();expenseSheetClosing=true;modal.inert=true;
  textCaret.hidden=true;textHighlight.hidden=true;
  const generation=expenseSheetGeneration;
- const slide=modal.animate([{height:height+'px',transform:transform==='none'?'translateY(0)':transform},{height:height+'px',transform:'translateY(100%)'}],{duration:240,easing:'cubic-bezier(.4,0,.75,1)',fill:'forwards'});
- const shade=overlay.animate([{opacity:1},{opacity:0}],{duration:240,easing:'ease-in',fill:'forwards'});
+ const slide=modal.animate([{height:height+'px',transform:transform==='none'?'translateY(0)':transform},{height:height+'px',transform:'translateY(100%)'}],{duration:340,easing:'cubic-bezier(.4,0,.25,1)',fill:'forwards'});
+ const shade=overlay.animate([{opacity:1},{opacity:0}],{duration:340,easing:'ease-in-out',fill:'forwards'});
  expenseSheetMotion=[slide,shade];
  slide.finished.then(()=>{if(expenseSheetGeneration===generation)finishModalClose()},()=>{});
 }
@@ -133,10 +133,10 @@ function openModal(title,body,full=false){
   queueMicrotask(()=>{
    if(expenseSheetGeneration!==generation||overlay.hidden)return;
    const newHeight=modal.getBoundingClientRect().height;
-   const duration=300;
+   const duration=420;
    const animations=[];
-   if(Math.abs(oldHeight-newHeight)>1)animations.push(modal.animate([{height:oldHeight+'px'},{height:newHeight+'px'}],{duration,easing:'cubic-bezier(.25,.7,.3,1)'}));
-   for(const section of modal.children)animations.push(section.animate([{opacity:0},{opacity:1}],{duration:220,delay:45,easing:'ease-out',fill:'backwards'}));
+   if(Math.abs(oldHeight-newHeight)>1)animations.push(modal.animate([{height:oldHeight+'px'},{height:newHeight+'px'}],{duration,easing:'cubic-bezier(.4,0,.2,1)'}));
+   for(const section of modal.children)animations.push(section.animate([{opacity:0},{opacity:1}],{duration:300,delay:60,easing:'ease-out',fill:'backwards'}));
    expenseSheetMotion=animations;
    Promise.allSettled(animations.map(x=>x.finished)).then(()=>{if(expenseSheetGeneration===generation){expenseSheetMotion=[];scheduleTextCaret()}});
   })
