@@ -192,34 +192,40 @@ body{overscroll-behavior-y:none}
 .appearance-row{cursor:pointer}
 .appearance-row input[type=checkbox]{width:22px;height:22px;flex:none;margin:0;accent-color:#7955ca}
 
-/* Full-width iPhone-style custom keyboard, anchored to the visible bottom.
-   Dialog retains its own scroll area; the background page never moves. */
+/* Reference iPhone: 390pt-wide screenshot, 328pt keyboard, four 43pt rows.
+   Keep the same scaled dimensions on other portrait widths and a compact landscape layout. */
 #overlay.textpad-open{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:8px;justify-items:center;align-items:center;padding:max(8px,var(--top-safe)) 0 0}
 #overlay.textpad-open .modal{width:min(calc(100% - 24px),450px);max-height:100%;min-height:0}
-.textpad{width:100%;padding:8px 4px max(12px,var(--bottom-safe));background:#e1dce9;border-radius:14px 14px 0 0;box-shadow:0 -1px 12px #19173520;display:flex;flex-direction:column;gap:10px;user-select:none;touch-action:manipulation;--text-key-height:clamp(36px,11vw,46px)}
+.textpad{width:100%;--kb-base:min(100vw,450px);--text-key-height:calc(var(--kb-base)*.11);--kb-gap:calc(var(--kb-base)*.028);--kb-side:calc(var(--kb-base)*.017);--kb-key-gap:calc(var(--kb-base)*.015);padding:calc(var(--kb-base)*.021) var(--kb-side) max(calc(var(--kb-base)*.028),calc(var(--bottom-safe) - var(--kb-base)*.055));background:#e1dce9;border-radius:calc(var(--kb-base)*.055) calc(var(--kb-base)*.055) 0 0;box-shadow:0 -1px 12px #19173520;display:flex;flex-direction:column;gap:var(--kb-gap);user-select:none;touch-action:manipulation}
 .textpad[hidden]{display:none}
-.textpad-row,.textpad-toolbar{display:flex;gap:5px;width:100%;margin:0 auto}
-.textpad-key{flex:1;min-width:0;border:0;border-radius:6px;padding:0 1px;height:var(--text-key-height);background:#fcfaff;color:var(--ink);font-size:clamp(18px,5.8vw,25px);font-weight:400;line-height:1;white-space:nowrap;box-shadow:0 1px 0 #aba4b6}
+.textpad-row,.textpad-toolbar,.textpad-footer{display:flex;gap:var(--kb-key-gap);width:100%;margin:0 auto}
+.textpad-key{flex:1;min-width:0;border:0;border-radius:calc(var(--kb-base)*.022);padding:0 1px;height:var(--text-key-height);background:#fcfaff;color:var(--ink);font-size:clamp(18px,5.5vw,25px);font-weight:400;line-height:1;white-space:nowrap;box-shadow:0 1px 0 #aba4b6}
 .textpad-wide{flex:1.45;font-size:14px;background:#c9c2d3;color:var(--ink)}
-.textpad-toolbar{gap:5px;padding:0 3px;margin-bottom:-3px}
-.textpad-toolbar .textpad-key{height:27px;font-size:13px;font-weight:500;box-shadow:none;background:transparent}
-.textpad[data-layout=en] .textpad-second{padding-inline:calc((100% - 5px)/20)}
-.textpad[data-layout=en] .textpad-third{gap:5px}
+.textpad-toolbar{gap:var(--kb-key-gap);padding:0 3px;height:calc(var(--kb-base)*.084)}
+.textpad-toolbar .textpad-key{height:100%;font-size:15px;font-weight:500;box-shadow:none;background:transparent}
+.textpad[data-layout=en] .textpad-second{padding-inline:calc((100% - var(--kb-key-gap))/20)}
 .textpad[data-layout=en] .textpad-third .textpad-shift,.textpad[data-layout=en] .textpad-third .textpad-delete{flex:1.5}
-.textpad[data-layout=ru] .textpad-third .textpad-shift,.textpad[data-layout=ru] .textpad-third .textpad-delete{flex:1.1}
-.textpad-shift,.textpad-delete{font-size:23px;font-weight:500}
-.textpad[data-layout=symbols] .textpad-third{padding-inline:0}
+.textpad[data-layout=ru] .textpad-third .textpad-shift,.textpad[data-layout=ru] .textpad-third .textpad-delete{flex:1;background:#fcfaff}
+.textpad-shift,.textpad-delete,.textpad-done{display:grid;place-items:center;font-size:23px;font-weight:500}
+.textpad-shift svg,.textpad-delete svg{width:min(20px,86%);height:20px}.textpad-done svg{width:24px;height:24px}
 .textpad[data-layout=symbols] .textpad-third .textpad-wide{flex:1.8}
-.textpad-bottom .textpad-symbols{flex:1.2;font-size:16px}
-.textpad-bottom .textpad-language{flex:1.05;display:grid;place-items:center}
-.textpad-language svg{width:23px;height:23px}
-.textpad-bottom .textpad-space{flex:4.6;font-size:14px;color:#777180}
-.textpad-bottom .textpad-done{flex:1.9;font-size:15px}
-.textpad-key:active,.textpad-key[aria-pressed=true]{background:#bfb2da;color:#302452}
+.textpad-bottom{display:grid;grid-template-columns:1fr 2.07fr 1fr}
+.textpad-bottom .textpad-symbols,.textpad-bottom .textpad-done{font-size:18px;background:#fcfaff}
+.textpad-bottom .textpad-done{font-size:25px}
+.textpad-bottom .textpad-space{position:relative;font-size:12px;color:#777180;text-align:right;padding-right:8px;padding-top:19px}
+.textpad-footer{height:calc(var(--kb-base)*.13);align-items:center;justify-content:flex-start}
+.textpad-footer .textpad-language{flex:none;width:calc(var(--kb-base)*.185);height:100%;display:grid;place-items:center;background:transparent;box-shadow:none}
+.textpad-language svg{width:calc(var(--kb-base)*.067);height:calc(var(--kb-base)*.067)}
+.textpad-key:active,.textpad-key[aria-pressed=true]{background:#bfb2da!important;color:#302452}
 .textpad-fallback{display:flex}
 .textpad-fallback .textpad-key{height:30px}
 .modal input.textpad-active{border-color:#7955ca;box-shadow:0 0 0 2px #7955ca22}
-@media(min-width:950px){.textpad-row,.textpad-toolbar,.textpad-fallback{max-width:750px}}
-@media(max-height:500px){.textpad{--text-key-height:clamp(26px,7vh,34px);gap:5px;padding:4px 4px max(5px,var(--bottom-safe))}.textpad-key{font-size:18px}.textpad-wide{font-size:13px}.textpad-toolbar .textpad-key{height:22px}#overlay.textpad-open{gap:4px}}
+.modal input.textpad-active[readonly]{caret-color:transparent}
+.textpad-caret{position:absolute;width:2px;background:#7955ca;border-radius:1px;pointer-events:none;z-index:4}
+.textpad-caret[hidden]{display:none}
+.textpad-caret-blink{animation:textpad-caret-blink 1s step-end infinite}
+@keyframes textpad-caret-blink{0%,55%{opacity:1}56%,100%{opacity:0}}
+@media(min-width:950px){.textpad-row,.textpad-toolbar,.textpad-footer,.textpad-fallback{max-width:750px}}
+@media(max-height:500px){.textpad{--text-key-height:clamp(26px,7vh,34px);--kb-gap:5px;--kb-side:4px;--kb-key-gap:5px;padding:4px 4px max(5px,var(--bottom-safe))}.textpad-key{font-size:18px}.textpad-wide{font-size:13px}.textpad-toolbar{height:22px}.textpad-toolbar .textpad-key{font-size:13px}.textpad-footer{height:24px}.textpad-language svg{width:21px;height:21px}.textpad-bottom .textpad-space{padding-top:6px}#overlay.textpad-open{gap:4px}}
 
 html.custom-textpad-open #toast{top:calc(var(--visible-top,0px) + max(8px,var(--top-safe)));bottom:auto}

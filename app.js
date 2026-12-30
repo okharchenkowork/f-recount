@@ -109,6 +109,8 @@ const get=id=>modal.querySelector('#'+id)?.value??'';const check=id=>!!modal.que
 // from bringing up its system keyboard even when inputmode=none is ignored.
 const textPad=document.createElement('section');
 textPad.className='textpad';textPad.hidden=true;textPad.setAttribute('aria-label','Текстовая клавиатура');overlay.append(textPad);
+const textCaret=document.createElement('i');textCaret.className='textpad-caret';textCaret.hidden=true;textCaret.setAttribute('aria-hidden','true');overlay.append(textCaret);
+const textCaretMeasure=document.createElement('canvas').getContext('2d');let textCaretFrame=0;
 const textPadTouch=()=>Boolean(tg?.initData)||navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches;
 let textPadField=null,textPadLang='ru',textPadSymbols=false,textPadShift=false,textPadNativeFallback=false,nativeTextField=null;
 const TEXT_ROWS={ru:['йцукенгшщзх','фывапролджэ','ячсмитьбю'],en:['qwertyuiop','asdfghjkl','zxcvbnm']};
@@ -127,12 +129,13 @@ function hideTextPad(blur=false){
   nativeTextField.inputMode='none';nativeTextField.readOnly=textPadTouch();
   nativeTextField=null;
  }
+ textCaret.hidden=true;if(textCaretFrame){cancelAnimationFrame(textCaretFrame);textCaretFrame=0}
  textPadField=null;textPad.hidden=true;textPad.innerHTML='';overlay.classList.remove('textpad-open');root.classList.remove('custom-textpad-open');
  textPadShift=false;textPadSymbols=false;textPadNativeFallback=false;
 }
 function textPadButton(label,action,value='',wide=false){
  const names={shift:'Заглавные буквы',delete:'Удалить',language:'Переключить язык',symbols:'Цифры и символы','more-symbols':'Другие символы',done:'Готово',left:'Курсор влево',right:'Курсор вправо','select-all':'Выделить всё',paste:'Вставить'};
- const icon=action==='language'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5.3 6.8h13.4M5.3 17.2h13.4"/></svg>':esc(label);
+ const icon=action==='language'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5.3 6.8h13.4M5.3 17.2h13.4"/></svg>':action==='shift'?'<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 3 2.5 12.5h5.7V21h7.6v-8.5h5.7z"/></svg>':action==='delete'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-7-7zM11.5 9l6 6m0-6-6 6"/></svg>':action==='done'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5h8v7H4m6-6-6 6 6 6"/></svg>':esc(label);
  return `<button type="button" class="textpad-key${wide?' textpad-wide':''} textpad-${esc(action)}" data-text-key="${esc(action)}" data-value="${esc(value)}" aria-label="${esc(names[action]||label)}"${action==='shift'?' aria-pressed="'+textPadShift+'"':''}>${icon}</button>`;
 }
 function renderTextPad(){
@@ -153,27 +156,71 @@ function renderTextPad(){
  textPad.innerHTML=`<div class="textpad-toolbar">${textPadButton('←','left')}${textPadButton('→','right')}${textPadButton('Всё','select-all','',true)}${textPadButton('Вставить','paste','',true)}</div>
  ${row(letters[0].map(key),'textpad-first')}${row(letters[1].map(key),'textpad-second')}
  ${row([thirdLeft,...letters[2].map(key),textPadButton('⌫','delete','',true)],'textpad-third')}
- ${row([textPadButton(bottomLabel,'symbols','',true),textPadButton('','language','',true),`<button type="button" class="textpad-key textpad-space" data-text-key="insert" data-value=" " aria-label="Пробел">${textPadLang==='ru'?'русский':'English'}</button>`,textPadButton('Готово','done','',true)],'textpad-bottom')}
+ ${row([textPadButton(bottomLabel,'symbols','',true),`<button type="button" class="textpad-key textpad-space" data-text-key="insert" data-value=" " aria-label="Пробел">${textPadLang==='ru'?'ру':'EN'}</button>`,textPadButton('↵','done','',true)],'textpad-bottom')}
+ <div class="textpad-footer">${textPadButton('','language','',true)}</div>
  ${textPadNativeFallback?'<div class="textpad-fallback">'+textPadButton('Системный ввод для вставки','native','',true)+'</div>':''}`;
 }
 
 function showTextPad(field){
  if(!field?.matches('input[data-textpad]')||!modal.contains(field)||field.disabled||field===nativeTextField)return;
- if(textPadField===field&&!textPad.hidden)return;
+ if(textPadField===field&&!textPad.hidden){scheduleTextCaret();return;}
  if(textPadField)textPadField.classList.remove('textpad-active');
  if(nativeTextField){nativeTextField.inputMode='none';nativeTextField.readOnly=textPadTouch();nativeTextField=null}
  textPadField=field;textPadField.classList.add('textpad-active');
  if(['mono-token','saving-currency'].includes(field.id))textPadLang='en';
  textPadShift=false;textPadSymbols=false;textPadNativeFallback=false;
  textPad.hidden=false;overlay.classList.add('textpad-open');root.classList.add('custom-textpad-open');renderTextPad();
- requestAnimationFrame(()=>{if(textPadField===field)keepModalFieldVisible(field)});
+ requestAnimationFrame(()=>{if(textPadField===field){keepModalFieldVisible(field);scheduleTextCaret()}});
 }
 function textSelection(field){
  const n=field.value.length;return [field.selectionStart??n,field.selectionEnd??n];
 }
+function measureTextField(field){
+ const c=getComputedStyle(field),r=field.getBoundingClientRect();
+ const left=r.left+parseFloat(c.borderLeftWidth)+parseFloat(c.paddingLeft);
+ const right=r.right-parseFloat(c.borderRightWidth)-parseFloat(c.paddingRight);
+ textCaretMeasure.font=c.font||[c.fontWeight,c.fontSize,c.fontFamily].join(' ');
+ if('letterSpacing' in textCaretMeasure)textCaretMeasure.letterSpacing=c.letterSpacing==='normal'?'0px':c.letterSpacing;
+ const width=n=>textCaretMeasure.measureText(field.value.slice(0,n)).width;
+ return {c,r,left,right,width};
+}
+function scheduleTextCaret(){
+ if(!textCaretFrame)textCaretFrame=requestAnimationFrame(updateTextCaret);
+}
+function updateTextCaret(){
+ textCaretFrame=0;
+ const f=textPadField;
+ if(!f?.readOnly||!modal.contains(f)||textPad.hidden){textCaret.hidden=true;return}
+ const [start,end]=textSelection(f);
+ if(start!==end){textCaret.hidden=true;return}
+ const {c,r,left,right,width}=measureTextField(f),m=modal.getBoundingClientRect(),o=overlay.getBoundingClientRect();
+ if(r.bottom<=m.top||r.top>=m.bottom){textCaret.hidden=true;return}
+ const advance=width(start),available=right-left;
+ if(advance-f.scrollLeft>available)f.scrollLeft=advance-available+1;
+ else if(advance-f.scrollLeft<0)f.scrollLeft=advance;
+ const x=Math.max(left,Math.min(right,left+advance-f.scrollLeft));
+ const height=parseFloat(c.fontSize)*1.2,y=r.top+(r.height-height)/2;
+ if(y<m.top||y+height>m.bottom){textCaret.hidden=true;return}
+ textCaret.style.left=(x-o.left)+'px';textCaret.style.top=(y-o.top)+'px';textCaret.style.height=height+'px';
+ textCaret.hidden=false;
+ // Reset the blink on typing/moving, immediately making the insertion point visible.
+ textCaret.classList.remove('textpad-caret-blink');void textCaret.offsetWidth;textCaret.classList.add('textpad-caret-blink');
+}
 function setTextSelection(field,start,end=start){
  try{field.setSelectionRange(start,end)}catch{}
+ scheduleTextCaret();
 }
+function placeTextCaret(field,x){
+ if(!field.readOnly||!Number.isFinite(x)||x===0)return;
+ const {left,width}=measureTextField(field),target=x-left+field.scrollLeft;
+ let pos=0,best=Infinity;
+ for(let i=0;i<=field.value.length;i++){const d=Math.abs(width(i)-target);if(d<best){best=d;pos=i}}
+ setTextSelection(field,pos);
+}
+modal.addEventListener('scroll',scheduleTextCaret,{passive:true,capture:true});
+window.visualViewport?.addEventListener('resize',scheduleTextCaret,{passive:true});
+window.addEventListener('resize',scheduleTextCaret,{passive:true});
+document.addEventListener('selectionchange',()=>{if(textPadField)scheduleTextCaret()});
 function insertTextPad(value='',backspace=false){
  const field=textPadField;if(!field||!modal.contains(field))return;
  let [start,end]=textSelection(field);
@@ -241,7 +288,7 @@ modal.addEventListener('focusin',e=>{
 modal.addEventListener('click',e=>{
  clearTimeout(textPadPointerTimer);textPadPointerActive=false;
  const field=e.target.closest('input[data-textpad]');
- if(field){showTextPad(field);return}
+ if(field){placeTextCaret(field,e.clientX);showTextPad(field);return}
  if(e.target.closest('button,select,input:not([data-textpad]),textarea'))hideTextPad();
 });
 modal.addEventListener('paste',e=>{
