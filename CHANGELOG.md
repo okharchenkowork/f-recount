@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.4.0-beta.9 — 2026-12-30
+
+Settings navigation and native-style text keyboard beta.
+
+- Reorganized the More screen into Global, Appearance and Connections. Working date, currencies and storage names have independent global settings; fractional-money display is in Appearance. Dated Google Drive backups remain available at the bottom of Connections. Removed the redundant Finance and Settings menus; the category editor remains accessible from the category screen.
+- Added an in-app Russian and English keyboard for text fields, with iPhone-style full-width proportions, a language globe, numeric and symbol layouts, Shift, delete, clipboard paste and cursor controls.
+- Matched the keyboard height and key positions to the iPhone reference screenshot, widened the 123 key in place of emoji, and preserved the original Russian modifier widths with the English modifier colors.
+- Added a visible blinking insertion caret and selection highlighting for touch inputs, without automatically invoking the system keyboard. An explicit system-input fallback remains available for clipboard restrictions. Numeric, date and other non-text controls retain their existing behavior.
+
+Validation: 43 automated tests and synthetic touch-browser checks at 320, 390 and 800 px, including text editing, selection, language switching, paste, keyboard geometry and existing form saves. No actual financial data or credentials used.
+
+Rollback snapshot: [v0.4.0-beta.8](https://github.com/okharchenkowork/f-recount/tree/release/v0.4.0-beta.8).
+
 ## v0.4.0-beta.8 — 2026-12-30
 
 Unified Balance and nightly backup beta.
