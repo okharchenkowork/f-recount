@@ -19,7 +19,56 @@ export function month(s,date=dayOf(s)){
  const key=monthOf(date);if(s.months[key])return s.months[key];
  const previous=Object.keys(s.months).sort().filter(k=>k<key).at(-1);const source=previous?s.months[previous]:initialState(date).months[key];
  // Recurring income and category plans carry; expenses, received flags and working balances reset.
- s.months[key]={balances:Object.fromEntries(s.storages.map(x=>[x.id,0])),income:source.income.filter(x=>x.recurring).map(x=>({...x,id:uid(),date:`${key}-${String(Math.min(Number(x.date.slice(-2)),daysInMonth(key))).padStart(2,'0')}`,received:false})),cats:source.cats.map(x=>({...x,spent:0,details:[]})),allocations:[]};return s.months[key];
+ s.months[key]={balances:Object.fromEntries(s.storages.map(x=>[x.id,0])),income:source.income.filter(x=>x.recurring).map(x=>({...x,id:uid(),date:`${key}-${String(Math.min(Number(x.date.slice(-2)),daysInMonth(key))).padStart(2,'0')}`,received:false})),cats:source.cats.map(x=>({...structuredClone(x),spent:0,details:[]})),...(Array.isArray(source.categoryFolders)?{categoryFolders:structuredClone(source.categoryFolders)}:{}),allocations:[]};return s.months[key];
+}
+// Legacy databases used section names directly. Keep them as stable membership
+// references while adding an explicit, ordered catalogue (including empty groups).
+export function categoryFolders(m,group){
+ const names=(m.categoryFolders||[]).filter(x=>x.group===group).map(x=>x.name);
+ return [...new Set([...names,...m.cats.filter(x=>x.group===group).map(x=>x.section).filter(Boolean)])]
+}
+function ensureFolderCatalogue(m){
+ m.categoryFolders=GROUPS.flatMap((_,group)=>categoryFolders(m,group).map(name=>({group,name})));
+}
+export function updateCategoryFolder(m,group,oldName,newName){
+ newName=newName.trim();
+ if(!newName)throw Error('Укажите название группы');
+ const names=categoryFolders(m,group);
+ if(newName!==oldName&&names.includes(newName))throw Error('Такая группа уже существует');
+ if(oldName&&!names.includes(oldName))throw Error('Группа не найдена');
+ ensureFolderCatalogue(m);
+ if(oldName){m.categoryFolders.find(x=>x.group===group&&x.name===oldName).name=newName;for(const x of m.cats)if(x.group===group&&x.section===oldName)x.section=newName}
+ else m.categoryFolders.push({group,name:newName});
+}
+export function removeCategoryFolder(m,group,name){
+ ensureFolderCatalogue(m);
+ m.categoryFolders=m.categoryFolders.filter(x=>x.group!==group||x.name!==name);
+ for(const x of m.cats)if(x.group===group&&x.section===name)x.section='';
+}
+export function assignCategoryFolder(m,x,name){
+ if(name&&!categoryFolders(m,x.group).includes(name))throw Error('Группа не найдена');
+ ensureFolderCatalogue(m);
+ x.section=name;
+}
+export function reorderCategoryItems(m,group,kind,order){
+ if(kind==='folders')ensureFolderCatalogue(m);
+ const list=kind==='folders'?m.categoryFolders:m.cats,field=kind==='folders'?'name':'id';
+ const subset=list.filter(x=>x.group===group),map=new Map(subset.map(x=>[x[field],x]));
+ if(order.length!==subset.length||new Set(order).size!==subset.length||order.some(id=>!map.has(id)))throw Error('Список изменился. Откройте редактор снова.');
+ let i=0;const sorted=list.map(x=>x.group===group?map.get(order[i++]):x);
+ if(kind==='folders')m.categoryFolders=sorted;else m.cats=sorted;
+}
+// Switching type preserves the current monthly amount and all expense records.
+// The existing daily formula remains the dynamic implementation.
+export function setCategoryKind(c,kind,mode,key){
+ if(kind==='dynamic'&&!c.food){
+  const monthly=budgetFor(c,key);
+  c.food=structuredClone(c.foodPreset||{daily:0,people:1,extra:0,period:3});
+  if(budgetFor(c,key)!==monthly)setCategoryPlans(c,monthly,c.target??0,key);
+ }else if(kind==='ordinary'&&c.food){
+  c.budget=budgetFor(c,key);c.foodPreset=structuredClone(c.food);delete c.food;
+ }
+ if(!c.food)c.expenseMode=mode==='detailed'?'detailed':'general';
 }
 export function budgetFor(c,key){return c.food?c.food.daily*c.food.people*daysInMonth(key)+c.food.extra:c.budget}
 // Both plans are stored in minor units. Food keeps its existing daily formula.

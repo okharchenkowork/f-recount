@@ -231,3 +231,26 @@ body{overscroll-behavior-y:none}
 @media(max-height:500px){.textpad{--text-key-height:clamp(26px,7vh,34px);--kb-gap:5px;--kb-side:4px;--kb-key-gap:5px;padding:4px 4px max(5px,var(--bottom-safe))}.textpad-key{font-size:18px}.textpad-wide{font-size:13px}.textpad-toolbar{height:22px}.textpad-toolbar .textpad-key{font-size:13px}.textpad-footer{height:24px}.textpad-language svg{width:21px;height:21px}.textpad-bottom .textpad-space{padding-top:6px}#overlay.textpad-open{gap:4px}}
 
 html.custom-textpad-open #toast{top:calc(var(--visible-top,0px) + max(8px,var(--top-safe)));bottom:auto}
+
+/* Category catalogue: the grip is the only touch drag target, so the
+   remaining list stays scrollable and native group selection is untouched. */
+.modal .category-editor-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:#eee7f7;padding:4px;border-radius:15px;margin:0 0 12px}
+.modal .category-editor-tabs button{background:transparent;color:#65567e;font-size:14px;font-weight:650;border-radius:12px;padding:8px;min-height:39px}
+.modal .category-editor-tabs button.active{background:#fff;color:#6543a8;box-shadow:0 1px 4px #37234e15}
+.modal .category-editor-list{display:grid;gap:7px}
+.modal .category-editor-row{display:flex;align-items:center;gap:5px;background:#f4effa;border:1px solid #eae2f2;border-radius:13px;padding:5px 8px 5px 3px;min-width:0}
+.modal .category-editor-row.dragging{position:relative;z-index:1;background:#e7dbfa;box-shadow:0 4px 12px #39266130;border-color:#bba5e7}
+.modal .category-editor-grip{flex:none;width:32px;min-height:44px;background:transparent;color:#9b88b8;touch-action:none;cursor:grab;padding:0;user-select:none}
+.modal .category-editor-grip:active{cursor:grabbing}
+.modal .category-editor-copy{flex:1;min-width:0}
+.modal .category-editor-name{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:transparent;border-radius:8px;width:100%;min-width:0;padding:6px 2px;font-size:14px}
+.modal .category-editor-name span{min-width:0;overflow-wrap:anywhere}
+.modal .category-editor-name small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+.modal .category-editor-name svg{flex:none;width:18px;height:18px;color:#8068a5}
+.modal .category-editor-row select{padding:8px 10px;border-color:#e1d6ef;min-height:36px;font-size:13px;margin:3px 0 2px}
+.modal .category-editor-footer{display:grid;gap:8px;margin-top:12px}
+.modal .category-editor-footer button{width:100%}
+.modal .expense-mode-switch{margin-bottom:12px}
+.modal .detailed-expense-list{margin:0 0 12px}
+.modal .detailed-expense-list .list-row{background:transparent;border-radius:0;border-bottom:1px solid #eae4f1;margin:0;padding:12px 3px}
+.modal .detailed-expense-list small{display:block;margin-top:3px}

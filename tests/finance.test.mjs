@@ -39,3 +39,28 @@ test('closing a category records only remaining expenses and is idempotent',()=>
  const food=m.cats[0];food.food={daily:10,people:2,extra:5,period:3};
  assert.equal(closeCategoryBudget(food,'2026-12'),625);assert.equal(food.spent,625);
 });
+
+test('independent group catalogue and category sorting preserve amounts and carry forward',async()=>{
+ const {categoryFolders,updateCategoryFolder,assignCategoryFolder,reorderCategoryItems,removeCategoryFolder,setCategoryKind}=await import('../finance.js');
+ const s=fixture(),m=month(s,'2026-12-25'),x=m.cats[1];
+ x.spent=2600;x.details=[{id:'d',amount:1500}];x.budget=5000;
+ const initial=calculate(s,'2026-12-25').expenses;
+ const legacy=categoryFolders(m,0);assert.equal(legacy.length,3);
+ assert.equal(m.categoryFolders,undefined);
+ updateCategoryFolder(m,0,'','Тест');assert.equal(categoryFolders(m,0).at(-1),'Тест');
+ assignCategoryFolder(m,x,'Тест');assert.equal(x.section,'Тест');
+ updateCategoryFolder(m,0,'Тест','Новая');assert.equal(x.section,'Новая');
+ assert.throws(()=>updateCategoryFolder(m,0,'Новая',legacy[0]));
+ const order=categoryFolders(m,0).reverse();reorderCategoryItems(m,0,'folders',order);assert.deepEqual(categoryFolders(m,0),order);
+ const ids=m.cats.filter(c=>c.group===0).map(c=>c.id).reverse();reorderCategoryItems(m,0,'categories',ids);assert.deepEqual(m.cats.filter(c=>c.group===0).map(c=>c.id),ids);
+ assert.throws(()=>reorderCategoryItems(m,0,'categories',[ids[0]]));
+ removeCategoryFolder(m,0,'Новая');assert.equal(x.section,'');
+ setCategoryKind(x,'ordinary','detailed','2026-12');assert.equal(x.expenseMode,'detailed');
+ assert.equal(calculate(s,'2026-12-25').expenses,initial);
+ setCategoryKind(x,'dynamic','general','2026-12');assert.equal(budgetFor(x,'2026-12'),5000);
+ setCategoryKind(x,'ordinary','detailed','2026-12');assert.equal(x.budget,5000);assert.equal(x.expenseMode,'detailed');
+ assert.equal(calculate(s,'2026-12-25').expenses,initial);
+ updateCategoryFolder(m,0,'','Пустая');const jan=month(s,'2027-01-02');assert.ok(categoryFolders(jan,0).includes('Пустая'));
+ assert.equal(jan.cats.find(c=>c.id===x.id).expenseMode,'detailed');assert.equal(jan.cats.find(c=>c.id===x.id).spent,0);
+ removeCategoryFolder(jan,0,'Пустая');assert.ok(categoryFolders(m,0).includes('Пустая'));
+});
