@@ -204,8 +204,8 @@ body{overscroll-behavior-y:none}
 .textpad-toolbar{gap:var(--kb-key-gap);padding:0 3px;height:calc(var(--kb-base)*.084)}
 .textpad-toolbar .textpad-key{height:100%;font-size:15px;font-weight:500;box-shadow:none;background:transparent}
 .textpad[data-layout=en] .textpad-second{padding-inline:calc((100% - var(--kb-key-gap))/20)}
-.textpad[data-layout=en] .textpad-third .textpad-shift,.textpad[data-layout=en] .textpad-third .textpad-delete{flex:1.5}
-.textpad[data-layout=ru] .textpad-third .textpad-shift,.textpad[data-layout=ru] .textpad-third .textpad-delete{flex:1;background:#fcfaff}
+.textpad[data-layout=en] .textpad-third .textpad-shift,.textpad[data-layout=en] .textpad-third .textpad-delete,
+.textpad[data-layout=ru] .textpad-third .textpad-shift,.textpad[data-layout=ru] .textpad-third .textpad-delete{flex:0 0 calc((100% - 8*var(--kb-key-gap))*.15);background:#c9c2d3}
 .textpad-shift,.textpad-delete,.textpad-done{display:grid;place-items:center;font-size:23px;font-weight:500}
 .textpad-shift svg,.textpad-delete svg{width:min(20px,86%);height:20px}.textpad-done svg{width:24px;height:24px}
 .textpad[data-layout=symbols] .textpad-third .textpad-wide{flex:1.8}
@@ -222,7 +222,9 @@ body{overscroll-behavior-y:none}
 .modal input.textpad-active{border-color:#7955ca;box-shadow:0 0 0 2px #7955ca22}
 .modal input.textpad-active[readonly]{caret-color:transparent}
 .textpad-caret{position:absolute;width:2px;background:#7955ca;border-radius:1px;pointer-events:none;z-index:4}
-.textpad-caret[hidden]{display:none}
+.textpad-caret[hidden],.textpad-selection[hidden]{display:none}
+.textpad-selection{position:absolute;z-index:4;pointer-events:none;background:#7955ca45;border-radius:2px}
+.modal input.textpad-active[readonly]::selection{background:transparent;color:inherit}
 .textpad-caret-blink{animation:textpad-caret-blink 1s step-end infinite}
 @keyframes textpad-caret-blink{0%,55%{opacity:1}56%,100%{opacity:0}}
 @media(min-width:950px){.textpad-row,.textpad-toolbar,.textpad-footer,.textpad-fallback{max-width:750px}}

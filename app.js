@@ -110,6 +110,7 @@ const get=id=>modal.querySelector('#'+id)?.value??'';const check=id=>!!modal.que
 const textPad=document.createElement('section');
 textPad.className='textpad';textPad.hidden=true;textPad.setAttribute('aria-label','Текстовая клавиатура');overlay.append(textPad);
 const textCaret=document.createElement('i');textCaret.className='textpad-caret';textCaret.hidden=true;textCaret.setAttribute('aria-hidden','true');overlay.append(textCaret);
+const textHighlight=document.createElement('i');textHighlight.className='textpad-selection';textHighlight.hidden=true;textHighlight.setAttribute('aria-hidden','true');overlay.append(textHighlight);
 const textCaretMeasure=document.createElement('canvas').getContext('2d');let textCaretFrame=0;
 const textPadTouch=()=>Boolean(tg?.initData)||navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches;
 let textPadField=null,textPadLang='ru',textPadSymbols=false,textPadShift=false,textPadNativeFallback=false,nativeTextField=null;
@@ -129,7 +130,7 @@ function hideTextPad(blur=false){
   nativeTextField.inputMode='none';nativeTextField.readOnly=textPadTouch();
   nativeTextField=null;
  }
- textCaret.hidden=true;if(textCaretFrame){cancelAnimationFrame(textCaretFrame);textCaretFrame=0}
+ textCaret.hidden=true;textHighlight.hidden=true;if(textCaretFrame){cancelAnimationFrame(textCaretFrame);textCaretFrame=0}
  textPadField=null;textPad.hidden=true;textPad.innerHTML='';overlay.classList.remove('textpad-open');root.classList.remove('custom-textpad-open');
  textPadShift=false;textPadSymbols=false;textPadNativeFallback=false;
 }
@@ -190,11 +191,24 @@ function scheduleTextCaret(){
 function updateTextCaret(){
  textCaretFrame=0;
  const f=textPadField;
+ textHighlight.hidden=true;
  if(!f?.readOnly||!modal.contains(f)||textPad.hidden){textCaret.hidden=true;return}
  const [start,end]=textSelection(f);
- if(start!==end){textCaret.hidden=true;return}
  const {c,r,left,right,width}=measureTextField(f),m=modal.getBoundingClientRect(),o=overlay.getBoundingClientRect();
  if(r.bottom<=m.top||r.top>=m.bottom){textCaret.hidden=true;return}
+ if(start!==end){
+  textCaret.hidden=true;
+  const height=parseFloat(c.fontSize)*1.28,y=r.top+(r.height-height)/2;
+  const x1=Math.max(left,left+width(start)-f.scrollLeft),x2=Math.min(right,left+width(end)-f.scrollLeft);
+  // iOS readonly inputs can carry the selected range without drawing it.
+  // Paint only its visible part, clipped to both the input and the modal.
+  if(x2>x1&&y>=m.top&&y+height<=m.bottom){
+   textHighlight.style.left=(x1-o.left)+'px';textHighlight.style.top=(y-o.top)+'px';
+   textHighlight.style.width=(x2-x1)+'px';textHighlight.style.height=height+'px';
+   textHighlight.hidden=false;
+  }
+  return;
+ }
  const advance=width(start),available=right-left;
  if(advance-f.scrollLeft>available)f.scrollLeft=advance-available+1;
  else if(advance-f.scrollLeft<0)f.scrollLeft=advance;
