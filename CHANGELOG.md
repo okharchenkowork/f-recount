@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.4.0-beta.8 — 2026-12-30
+
+Unified Balance and nightly backup beta.
+
+- Restored horizontal navigation between available and deferred funds, with equal summary geometry and identical Balance headings. Swipe left for deferred funds, right to return; removed the redundant settings entry and icon.
+- Moved the buffer indicator under the main total, preserving its checkmark and color logic. Matched the currency button to the navigation palette and simplified USD display.
+- Added nightly Google Drive backups of the latest unconflicted snapshot synchronized by 03:00 Europe/Kyiv. Copies are made within Google Drive; the five latest successful dates are kept. Old daily copies are deleted only after a verified backup, without deleting sync history or bank credentials.
+- Added dated restore in Settings, preserving current data as a prior sync revision and never changing the Monobank token.
+
+Validation: 43 automated tests; synthetic browser restoration through Settings and a confirmed new sync revision. No real financial data or credentials used. First scheduled production backup is pending its nightly run.
+
+Rollback snapshot: [v0.4.0-beta.7](https://github.com/okharchenkowork/f-recount/tree/release/v0.4.0-beta.7).
+
 ## v0.4.0-beta.7 — 2026-12-29
 
 Native scrolling and intentional refresh beta.
