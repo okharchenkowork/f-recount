@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.4.0-beta.10 — 2026-12-31
+
+Category Editor & Expense Entry beta.
+
+- Redesigned the full-screen category editor with Edit and Move tabs, independent ordering of categories and folders, and editable folder assignments. Ordinary categories support aggregate or detailed expenses; dynamic categories retain aggregate expenses only.
+- Refined dynamic category planning: daily amount × people in one row, calculated monthly and overall budgets, optional supplemental amount, forecast date, and a live calculation above the keypad. Category percentages are displayed as whole numbers.
+- Added cumulative addition to the custom numeric keypads, with a live sum preview on the confirmation button and exact stored minor units. Existing fractional amounts are preserved; new keypad entries use whole units.
+- Unified expense entry into full-width bottom sheets with matching keyboard positions, a back arrow, smooth height transitions and closing animation, centered category totals, and a separator only above the detailed expense list.
+- Matched amount and description fields in the detailed expense editor and eliminated double highlighting: selecting either field changes the active field and keyboard only after the committed click or tap.
+
+Validation: 48 automated tests, plus synthetic mouse and touchscreen browser checks at 320, 390, 800 and 900 px, including category reordering, dynamic plans, keypad addition, expense creation and editing, panel transitions, and single-field highlighting. No actual financial data or credentials used.
+
+Rollback snapshot: [v0.4.0-beta.9](https://github.com/okharchenkowork/f-recount/releases/tag/v0.4.0-beta.9).
+
 ## v0.4.0-beta.9 — 2026-12-30
 
 Settings navigation and native-style text keyboard beta.
