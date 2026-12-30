@@ -192,18 +192,34 @@ body{overscroll-behavior-y:none}
 .appearance-row{cursor:pointer}
 .appearance-row input[type=checkbox]{width:22px;height:22px;flex:none;margin:0;accent-color:#7955ca}
 
-/* Compact custom text keyboard: only the dialog scrolls, never the page behind it. */
-#overlay.textpad-open{flex-direction:column;gap:8px;justify-content:center;align-items:center}
-#overlay.textpad-open .modal{max-height:100%;min-height:0;flex:0 1 auto}
-.textpad{width:min(100%,450px);flex:none;padding:8px 6px;background:#fcfaff;border-radius:20px;box-shadow:0 4px 20px #19173520;display:flex;flex-direction:column;gap:4px;user-select:none;touch-action:manipulation}
+/* Full-width iPhone-style custom keyboard, anchored to the visible bottom.
+   Dialog retains its own scroll area; the background page never moves. */
+#overlay.textpad-open{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:8px;justify-items:center;align-items:center;padding:max(8px,var(--top-safe)) 0 0}
+#overlay.textpad-open .modal{width:min(calc(100% - 24px),450px);max-height:100%;min-height:0}
+.textpad{width:100%;padding:8px 4px max(12px,var(--bottom-safe));background:#e1dce9;border-radius:14px 14px 0 0;box-shadow:0 -1px 12px #19173520;display:flex;flex-direction:column;gap:10px;user-select:none;touch-action:manipulation;--text-key-height:clamp(36px,11vw,46px)}
 .textpad[hidden]{display:none}
-.textpad-row,.textpad-toolbar{display:flex;gap:3px;width:100%}
-.textpad-key{flex:1;min-width:0;border-radius:9px;padding:0 1px;min-height:34px;background:#ece6f7;color:var(--ink);font-size:clamp(13px,4vw,17px);font-weight:600;line-height:1;white-space:nowrap}
-.textpad-wide{flex:1.8;font-size:clamp(10px,3.2vw,14px);background:#e4d9f8;color:#4c357b}
-.textpad-toolbar .textpad-key{min-height:30px}
-.textpad-key:active,.textpad-key[aria-pressed=true]{background:#d9c9fa;color:#51328c}
+.textpad-row,.textpad-toolbar{display:flex;gap:5px;width:100%;margin:0 auto}
+.textpad-key{flex:1;min-width:0;border:0;border-radius:6px;padding:0 1px;height:var(--text-key-height);background:#fcfaff;color:var(--ink);font-size:clamp(18px,5.8vw,25px);font-weight:400;line-height:1;white-space:nowrap;box-shadow:0 1px 0 #aba4b6}
+.textpad-wide{flex:1.45;font-size:14px;background:#c9c2d3;color:var(--ink)}
+.textpad-toolbar{gap:5px;padding:0 3px;margin-bottom:-3px}
+.textpad-toolbar .textpad-key{height:27px;font-size:13px;font-weight:500;box-shadow:none;background:transparent}
+.textpad[data-layout=en] .textpad-second{padding-inline:calc((100% - 5px)/20)}
+.textpad[data-layout=en] .textpad-third{gap:5px}
+.textpad[data-layout=en] .textpad-third .textpad-shift,.textpad[data-layout=en] .textpad-third .textpad-delete{flex:1.5}
+.textpad[data-layout=ru] .textpad-third .textpad-shift,.textpad[data-layout=ru] .textpad-third .textpad-delete{flex:1.1}
+.textpad-shift,.textpad-delete{font-size:23px;font-weight:500}
+.textpad[data-layout=symbols] .textpad-third{padding-inline:0}
+.textpad[data-layout=symbols] .textpad-third .textpad-wide{flex:1.8}
+.textpad-bottom .textpad-symbols{flex:1.2;font-size:16px}
+.textpad-bottom .textpad-language{flex:1.05;display:grid;place-items:center}
+.textpad-language svg{width:23px;height:23px}
+.textpad-bottom .textpad-space{flex:4.6;font-size:14px;color:#777180}
+.textpad-bottom .textpad-done{flex:1.9;font-size:15px}
+.textpad-key:active,.textpad-key[aria-pressed=true]{background:#bfb2da;color:#302452}
 .textpad-fallback{display:flex}
+.textpad-fallback .textpad-key{height:30px}
 .modal input.textpad-active{border-color:#7955ca;box-shadow:0 0 0 2px #7955ca22}
-@media(max-height:450px){.textpad{gap:2px;padding:5px}.textpad-key{min-height:24px}.textpad-toolbar .textpad-key{min-height:24px}#overlay.textpad-open{gap:4px}}
+@media(min-width:950px){.textpad-row,.textpad-toolbar,.textpad-fallback{max-width:750px}}
+@media(max-height:500px){.textpad{--text-key-height:clamp(26px,7vh,34px);gap:5px;padding:4px 4px max(5px,var(--bottom-safe))}.textpad-key{font-size:18px}.textpad-wide{font-size:13px}.textpad-toolbar .textpad-key{height:22px}#overlay.textpad-open{gap:4px}}
 
 html.custom-textpad-open #toast{top:calc(var(--visible-top,0px) + max(8px,var(--top-safe)));bottom:auto}

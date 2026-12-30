@@ -111,7 +111,7 @@ const textPad=document.createElement('section');
 textPad.className='textpad';textPad.hidden=true;textPad.setAttribute('aria-label','Текстовая клавиатура');overlay.append(textPad);
 const textPadTouch=()=>Boolean(tg?.initData)||navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches;
 let textPadField=null,textPadLang='ru',textPadSymbols=false,textPadShift=false,textPadNativeFallback=false,nativeTextField=null;
-const TEXT_ROWS={ru:['йцукенгшщзхъ','фывапролджэ','ячсмитьбюё'],en:['qwertyuiop','asdfghjkl','zxcvbnm']};
+const TEXT_ROWS={ru:['йцукенгшщзх','фывапролджэ','ячсмитьбю'],en:['qwertyuiop','asdfghjkl','zxcvbnm']};
 function prepareTextFields(){
  for(const field of modal.querySelectorAll('input[data-textpad]')){
   field.inputMode='none';field.readOnly=textPadTouch();
@@ -131,20 +131,32 @@ function hideTextPad(blur=false){
  textPadShift=false;textPadSymbols=false;textPadNativeFallback=false;
 }
 function textPadButton(label,action,value='',wide=false){
- return `<button type="button" class="textpad-key${wide?' textpad-wide':''}" data-text-key="${esc(action)}" data-value="${esc(value)}"${action==='shift'?' aria-pressed="'+textPadShift+'"':''}>${esc(label)}</button>`;
+ const names={shift:'Заглавные буквы',delete:'Удалить',language:'Переключить язык',symbols:'Цифры и символы','more-symbols':'Другие символы',done:'Готово',left:'Курсор влево',right:'Курсор вправо','select-all':'Выделить всё',paste:'Вставить'};
+ const icon=action==='language'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5.3 6.8h13.4M5.3 17.2h13.4"/></svg>':esc(label);
+ return `<button type="button" class="textpad-key${wide?' textpad-wide':''} textpad-${esc(action)}" data-text-key="${esc(action)}" data-value="${esc(value)}" aria-label="${esc(names[action]||label)}"${action==='shift'?' aria-pressed="'+textPadShift+'"':''}>${icon}</button>`;
 }
 function renderTextPad(){
- const key=(v)=>textPadButton(v,'insert',v);
- const row=values=>'<div class="textpad-row">'+values.map(key).join('')+'</div>';
+ const key=v=>textPadButton(v,'insert',v);
  const chars=s=>Array.from(textPadShift?s.toUpperCase():s);
- const letters=textPadSymbols?[
-  ['!','@','#','$','%','^','&','*','(',')'],
-  ['-','_','+','=','/',':',';','"',"'",'?'],
-  ['.',',','[',']','{','}','<','>','\\','|'],
-  ...(textPadLang==='ru'?[['і','ї','є','ґ']]:[])
+ const row=(values,extra='')=>'<div class="textpad-row '+extra+'">'+values.join('')+'</div>';
+ const mode=textPadSymbols?Number(textPadSymbols):0;
+ const letters=mode===1?[
+  Array.from('1234567890'),Array.from('-/:;()$&@"'),['.',',','?','!',"'",'_']
+ ]:mode===2?[
+  ['[',']','{','}','#','%','^','*','+','='],
+  ['_','\\','|','~','<','>','€','£','₴','•'],
+  textPadLang==='ru'?['ё','ъ','і','ї','є','ґ']:['.',',','?','!',"'",'`']
  ]:TEXT_ROWS[textPadLang].map(chars);
- textPad.innerHTML=`<div class="textpad-toolbar">${textPadButton('←','left')}${textPadButton('→','right')}${textPadButton('Всё','select-all','',true)}${textPadButton('Вставить','paste','',true)}${textPadButton('Готово','done','',true)}</div>${row(Array.from('1234567890'))}${letters.map(row).join('')}<div class="textpad-row">${textPadButton(textPadLang==='ru'?'RU':'EN','language','',true)}${textPadButton(textPadSymbols?'АБВ':'#+=','symbols','',true)}${textPadButton('⇧','shift')}${textPadButton('Пробел','insert',' ',true)}${textPadButton('⌫','delete','',true)}</div>${textPadNativeFallback?'<div class="textpad-fallback">'+textPadButton('Системный ввод для вставки','native','',true)+'</div>':''}`;
+ const bottomLabel=mode?(textPadLang==='ru'?'АБВ':'ABC'):'123';
+ const thirdLeft=mode?textPadButton(mode===1?'#+=':'123','more-symbols','',true):textPadButton('⇧','shift','',true);
+ textPad.dataset.layout=mode?'symbols':textPadLang;
+ textPad.innerHTML=`<div class="textpad-toolbar">${textPadButton('←','left')}${textPadButton('→','right')}${textPadButton('Всё','select-all','',true)}${textPadButton('Вставить','paste','',true)}</div>
+ ${row(letters[0].map(key),'textpad-first')}${row(letters[1].map(key),'textpad-second')}
+ ${row([thirdLeft,...letters[2].map(key),textPadButton('⌫','delete','',true)],'textpad-third')}
+ ${row([textPadButton(bottomLabel,'symbols','',true),textPadButton('','language','',true),`<button type="button" class="textpad-key textpad-space" data-text-key="insert" data-value=" " aria-label="Пробел">${textPadLang==='ru'?'русский':'English'}</button>`,textPadButton('Готово','done','',true)],'textpad-bottom')}
+ ${textPadNativeFallback?'<div class="textpad-fallback">'+textPadButton('Системный ввод для вставки','native','',true)+'</div>':''}`;
 }
+
 function showTextPad(field){
  if(!field?.matches('input[data-textpad]')||!modal.contains(field)||field.disabled||field===nativeTextField)return;
  if(textPadField===field&&!textPad.hidden)return;
@@ -182,7 +194,8 @@ async function textPadAction(action,value){
   case'right':{const [start,end]=textSelection(field);setTextSelection(field,start===end?Math.min(field.value.length,end+1):end);break}
   case'select-all':setTextSelection(field,0,field.value.length);break;
   case'language':textPadLang=textPadLang==='ru'?'en':'ru';textPadSymbols=false;textPadShift=false;renderTextPad();break;
-  case'symbols':textPadSymbols=!textPadSymbols;textPadShift=false;renderTextPad();break;
+  case'symbols':textPadSymbols=textPadSymbols?false:1;textPadShift=false;renderTextPad();break;
+  case'more-symbols':textPadSymbols=textPadSymbols===1?2:1;renderTextPad();break;
   case'shift':textPadShift=!textPadShift;renderTextPad();break;
   case'done':hideTextPad(true);break;
   case'paste':
@@ -194,8 +207,26 @@ async function textPadAction(action,value){
    hideTextPad(true);nativeTextField=field;field.readOnly=false;field.inputMode='text';field.focus({preventScroll:true});break;
  }
 }
-textPad.addEventListener('pointerdown',e=>{if(e.target.closest('[data-text-key]'))e.preventDefault()});
-textPad.addEventListener('click',e=>{const key=e.target.closest('[data-text-key]');if(key)textPadAction(key.dataset.textKey,key.dataset.value).catch(()=>notice('Не удалось выполнить ввод'))});
+// Like the Russian iPhone layout, ё and ъ are available by holding е or ь.
+const TEXT_ALTERNATES={'е':'ё','Е':'Ё','ь':'ъ','Ь':'Ъ'};
+let textPadHoldTimer=0,textPadHeldKey=null,textPadHeldValue='';
+function cancelTextPadHold(){
+ clearTimeout(textPadHoldTimer);
+ if(textPadHeldKey){textPadHeldKey.textContent=textPadHeldKey.dataset.value;textPadHeldKey=null;textPadHeldValue=''}
+}
+textPad.addEventListener('pointerdown',e=>{
+ const key=e.target.closest('[data-text-key]');if(!key)return;
+ e.preventDefault();cancelTextPadHold();
+ const alt=!textPadSymbols&&textPadLang==='ru'&&TEXT_ALTERNATES[key.dataset.value];
+ if(alt)textPadHoldTimer=setTimeout(()=>{if(key.isConnected){textPadHeldKey=key;textPadHeldValue=alt;key.textContent=alt}},420);
+});
+textPad.addEventListener('pointerup',()=>clearTimeout(textPadHoldTimer));
+textPad.addEventListener('pointercancel',cancelTextPadHold);
+textPad.addEventListener('click',e=>{
+ const key=e.target.closest('[data-text-key]');if(!key)return;
+ const value=key===textPadHeldKey?textPadHeldValue:key.dataset.value;
+ cancelTextPadHold();textPadAction(key.dataset.textKey,value).catch(()=>notice('Не удалось выполнить ввод'));
+});
 // Wait for the committed click before changing dialog geometry, so a touch
 // cannot move a field away from the finger between focus and click.
 let textPadPointerActive=false,textPadPointerTimer=0;
