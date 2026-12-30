@@ -283,3 +283,29 @@ html.custom-textpad-open #toast{top:calc(var(--visible-top,0px) + max(8px,var(--
 .dynamic-plan-line strong{font-size:27px;line-height:1.2;text-align:right;letter-spacing:-.4px;overflow-wrap:anywhere;min-width:0}
 .modal [data-keypad-save-label]{min-width:0;overflow-wrap:anywhere}
 .modal #keypad-value,.modal #category-expense-value{overflow-wrap:anywhere}
+
+/* Detailed expense only: both custom keyboards occupy one fixed-size slot. */
+.detail-dialog-header{display:flex;align-items:center;gap:7px;margin:0 0 14px}
+.modal .detail-dialog-header h2{flex:1;min-width:0;margin:0}
+.modal .detail-dialog-back{flex:0 0 28px;min-height:34px;padding:0;color:var(--purple);background:transparent;display:grid;place-items:center;border-radius:0}
+.detail-dialog-back svg{width:25px;height:25px;stroke-width:2.1}
+.modal .detail-dialog-header .close{float:none;flex:0 0 34px}
+.detail-keyboard-frame{container-type:inline-size}
+.detail-keyboard-stage{position:relative;height:calc(85cqw);min-width:0}
+.detail-keyboard-stage>.keypad{height:100%;grid-template-rows:repeat(4,minmax(0,1fr))}
+.detail-keyboard-stage>.keypad button{padding:0}
+.detail-keyboard-stage.detail-text-mode>.keypad{visibility:hidden;pointer-events:none}
+.detail-keyboard-stage>.textpad{position:absolute;inset:0;--kb-base:100cqw;--text-key-height:calc(var(--kb-base)*.11);--kb-gap:calc(var(--kb-base)*.028);--kb-side:calc(var(--kb-base)*.017);--kb-key-gap:calc(var(--kb-base)*.015);width:100%;height:100%;padding:calc(var(--kb-base)*.021) var(--kb-side) calc(var(--kb-base)*.028);border-radius:16px;box-shadow:none;overflow:auto}
+.modal .detail-keyboard-stage .textpad-key{min-height:0}
+.detail-keyboard-stage .textpad-toolbar{height:calc(var(--kb-base)*.084);flex:none}
+.detail-keyboard-stage .textpad-footer{height:calc(var(--kb-base)*.13);flex:none}
+.detail-keyboard-stage .textpad-row{flex:none}
+.detail-keyboard-stage .textpad-bottom .textpad-space{padding-top:calc(var(--kb-base)*.048)}
+.detail-keyboard-stage .textpad-language svg{width:calc(var(--kb-base)*.067);height:calc(var(--kb-base)*.067)}
+@media(max-height:500px){
+ .detail-keyboard-stage{height:240px}
+ .detail-keyboard-stage>.textpad{--text-key-height:34px;--kb-gap:5px;--kb-side:4px;--kb-key-gap:5px;padding:4px}
+ .detail-keyboard-stage .textpad-toolbar{height:22px}
+ .detail-keyboard-stage .textpad-footer{height:24px}
+ .detail-keyboard-stage .textpad-bottom .textpad-space{padding-top:6px}
+}
