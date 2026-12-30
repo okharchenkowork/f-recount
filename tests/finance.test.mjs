@@ -64,3 +64,35 @@ test('independent group catalogue and category sorting preserve amounts and carr
  assert.equal(jan.cats.find(c=>c.id===x.id).expenseMode,'detailed');assert.equal(jan.cats.find(c=>c.id===x.id).spent,0);
  removeCategoryFolder(jan,0,'Пустая');assert.ok(categoryFolders(m,0).includes('Пустая'));
 });
+
+test('mixed root and nested ordering are independent and survive edits and rollover',async()=>{
+ const {categoryRootItems,reorderCategoryLevel,categoryFolders,updateCategoryFolder,removeCategoryFolder,assignCategoryFolder}=await import('../finance.js');
+ const s=fixture(),m=month(s,'2026-12-25');
+ const food=m.cats.find(x=>x.id==='food'),x=m.cats.find(x=>x.id==='u0');
+ x.spent=200;x.budget=500;x.details=[{id:'x',amount:10}];
+ const accounting=calculate(s,'2026-12-25').expenses,prior=structuredClone(x);
+ const initial=categoryRootItems(m,0),folder=categoryFolders(m,0)[0];
+ assert.equal(initial[0],'c:food');assert.equal(m.categoryRootOrder,undefined);
+ const root=[...initial.slice(1),initial[0]];reorderCategoryLevel(m,0,null,root);
+ const children=m.cats.filter(c=>c.section===folder&&c.group===0).map(c=>c.id).reverse();
+ reorderCategoryLevel(m,0,folder,children);
+ assert.deepEqual(categoryRootItems(m,0),root);
+ assert.deepEqual(m.cats.filter(c=>c.section===folder&&c.group===0).map(c=>c.id),children);
+ assert.deepEqual(x,prior);assert.equal(calculate(s,'2026-12-25').expenses,accounting);
+ assert.throws(()=>reorderCategoryLevel(m,0,null,['c:food']));
+ assert.throws(()=>reorderCategoryLevel(m,0,folder,[food.id]));
+ updateCategoryFolder(m,0,folder,'Переименована');
+ assert.deepEqual(categoryRootItems(m,0),root.map(id=>id==='f:'+folder?'f:Переименована':id));
+ updateCategoryFolder(m,0,'','Пустая');
+ assert.equal(categoryRootItems(m,0).at(-1),'f:Пустая');
+ assignCategoryFolder(m,food,'Пустая');
+ assert.ok(!categoryRootItems(m,0).includes('c:food'));
+ removeCategoryFolder(m,0,'Пустая');
+ assert.equal(categoryRootItems(m,0).at(-1),'c:food');
+ const jan=month(s,'2027-01-02');
+ assert.deepEqual(categoryRootItems(jan,0),categoryRootItems(m,0));
+ assert.equal(jan.cats.find(c=>c.id===x.id).spent,0);
+ const oldRoot=categoryRootItems(m,0);
+ reorderCategoryLevel(jan,0,null,[...oldRoot].reverse());
+ assert.deepEqual(categoryRootItems(m,0),oldRoot);
+});

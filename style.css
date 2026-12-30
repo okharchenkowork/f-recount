@@ -254,3 +254,17 @@ html.custom-textpad-open #toast{top:calc(var(--visible-top,0px) + max(8px,var(--
 .modal .detailed-expense-list{margin:0 0 12px}
 .modal .detailed-expense-list .list-row{background:transparent;border-radius:0;border-bottom:1px solid #eae4f1;margin:0;padding:12px 3px}
 .modal .detailed-expense-list small{display:block;margin-top:3px}
+
+/* Fullscreen category editor; all other dialogs keep their existing layout. */
+#overlay.category-editor-full{padding:var(--top-safe) 0 var(--bottom-safe);background:#fcfaff;backdrop-filter:none}
+#overlay.category-editor-full .modal{width:100%;height:100%;max-width:none;max-height:100%;border-radius:0;animation:none;padding:19px}
+#overlay.category-editor-full.textpad-open{padding:var(--top-safe) 0 0}
+#overlay.category-editor-full.textpad-open .modal{width:100%;height:100%;max-height:100%}
+#overlay.category-editor-full.keyboard-open{padding-top:max(0px,calc(var(--top-safe) - var(--visible-top,0px)));padding-bottom:0}
+.modal .category-editor-row:not([data-editor-item]){padding:7px 10px}
+.modal .category-editor-row.editor-folder{background:#eee6f8;border-color:#e3d8ef}
+.modal .category-editor-row.editor-child{margin-left:18px}
+.modal .editor-breadcrumb{display:flex;align-items:center;gap:6px;background:transparent;color:#7557a5;text-align:left;padding:0 1px;margin:0 0 4px}
+.modal .editor-breadcrumb svg{width:20px;height:20px;transform:rotate(180deg)}
+.modal .editor-folder-title{font-size:17px;margin:0 0 10px}
+.modal .editor-move-label{cursor:default}

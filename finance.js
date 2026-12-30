@@ -19,13 +19,39 @@ export function month(s,date=dayOf(s)){
  const key=monthOf(date);if(s.months[key])return s.months[key];
  const previous=Object.keys(s.months).sort().filter(k=>k<key).at(-1);const source=previous?s.months[previous]:initialState(date).months[key];
  // Recurring income and category plans carry; expenses, received flags and working balances reset.
- s.months[key]={balances:Object.fromEntries(s.storages.map(x=>[x.id,0])),income:source.income.filter(x=>x.recurring).map(x=>({...x,id:uid(),date:`${key}-${String(Math.min(Number(x.date.slice(-2)),daysInMonth(key))).padStart(2,'0')}`,received:false})),cats:source.cats.map(x=>({...structuredClone(x),spent:0,details:[]})),...(Array.isArray(source.categoryFolders)?{categoryFolders:structuredClone(source.categoryFolders)}:{}),allocations:[]};return s.months[key];
+ s.months[key]={balances:Object.fromEntries(s.storages.map(x=>[x.id,0])),income:source.income.filter(x=>x.recurring).map(x=>({...x,id:uid(),date:`${key}-${String(Math.min(Number(x.date.slice(-2)),daysInMonth(key))).padStart(2,'0')}`,received:false})),cats:source.cats.map(x=>({...structuredClone(x),spent:0,details:[]})),...(Array.isArray(source.categoryFolders)?{categoryFolders:structuredClone(source.categoryFolders)}:{}),...(source.categoryRootOrder?{categoryRootOrder:structuredClone(source.categoryRootOrder)}:{}),allocations:[]};return s.months[key];
 }
 // Legacy databases used section names directly. Keep them as stable membership
 // references while adding an explicit, ordered catalogue (including empty groups).
 export function categoryFolders(m,group){
  const names=(m.categoryFolders||[]).filter(x=>x.group===group).map(x=>x.name);
  return [...new Set([...names,...m.cats.filter(x=>x.group===group).map(x=>x.section).filter(Boolean)])]
+}
+// Root order interleaves standalone categories and folders. Keep legacy
+// placement until a user explicitly edits it, including previously empty folders.
+const categoryRootId=id=>'c:'+id,folderRootId=name=>'f:'+name;
+export function categoryRootItems(m,group){
+ const rows=m.cats.filter(x=>x.group===group),folders=categoryFolders(m,group);
+ const present=folders.filter(name=>rows.some(x=>x.section===name)),seen=new Set(),fallback=[];
+ let next=0;
+ for(const x of rows){
+  if(!x.section)fallback.push(categoryRootId(x.id));
+  else if(!seen.has(x.section)){seen.add(x.section);fallback.push(folderRootId(present[next++]))}
+ }
+ for(const name of folders)if(!present.includes(name))fallback.push(folderRootId(name));
+ const available=new Set(fallback),saved=m.categoryRootOrder?.[group];
+ return [...new Set([...(Array.isArray(saved)?saved.filter(id=>available.has(id)):[]),...fallback])];
+}
+function saveCategoryRoot(m,group,order){
+ m.categoryRootOrder={...(m.categoryRootOrder||{}),[group]:order};
+}
+export function reorderCategoryLevel(m,group,folder,order){
+ const current=folder===null?categoryRootItems(m,group):m.cats.filter(x=>x.group===group&&x.section===folder).map(x=>x.id);
+ if(folder!==null&&!categoryFolders(m,group).includes(folder))throw Error('Папка не найдена');
+ if(order.length!==current.length||new Set(order).size!==current.length||order.some(id=>!current.includes(id)))throw Error('Список изменился. Откройте редактор снова.');
+ if(folder===null){saveCategoryRoot(m,group,[...order]);return}
+ const map=new Map(m.cats.filter(x=>x.group===group&&x.section===folder).map(x=>[x.id,x]));
+ let i=0;m.cats=m.cats.map(x=>map.has(x.id)?map.get(order[i++]):x);
 }
 function ensureFolderCatalogue(m){
  m.categoryFolders=GROUPS.flatMap((_,group)=>categoryFolders(m,group).map(name=>({group,name})));
@@ -36,19 +62,29 @@ export function updateCategoryFolder(m,group,oldName,newName){
  const names=categoryFolders(m,group);
  if(newName!==oldName&&names.includes(newName))throw Error('Такая группа уже существует');
  if(oldName&&!names.includes(oldName))throw Error('Группа не найдена');
+ const root=categoryRootItems(m,group);
  ensureFolderCatalogue(m);
  if(oldName){m.categoryFolders.find(x=>x.group===group&&x.name===oldName).name=newName;for(const x of m.cats)if(x.group===group&&x.section===oldName)x.section=newName}
  else m.categoryFolders.push({group,name:newName});
+ saveCategoryRoot(m,group,oldName?root.map(id=>id===folderRootId(oldName)?folderRootId(newName):id):[...root,folderRootId(newName)]);
 }
 export function removeCategoryFolder(m,group,name){
+ const root=categoryRootItems(m,group),children=m.cats.filter(x=>x.group===group&&x.section===name).map(x=>categoryRootId(x.id));
  ensureFolderCatalogue(m);
  m.categoryFolders=m.categoryFolders.filter(x=>x.group!==group||x.name!==name);
  for(const x of m.cats)if(x.group===group&&x.section===name)x.section='';
+ saveCategoryRoot(m,group,root.flatMap(id=>id===folderRootId(name)?children:[id]));
 }
 export function assignCategoryFolder(m,x,name){
  if(name&&!categoryFolders(m,x.group).includes(name))throw Error('Группа не найдена');
+ const previous=x.section||'',root=categoryRootItems(m,x.group);
  ensureFolderCatalogue(m);
  x.section=name;
+ if(previous!==name){
+  saveCategoryRoot(m,x.group,name?root.filter(id=>id!==categoryRootId(x.id)):[...root.filter(id=>id!==categoryRootId(x.id)),categoryRootId(x.id)]);
+  // A category assigned to a different folder becomes its last member.
+  if(name){m.cats=m.cats.filter(c=>c!==x);m.cats.push(x)}
+ }else saveCategoryRoot(m,x.group,root);
 }
 export function reorderCategoryItems(m,group,kind,order){
  if(kind==='folders')ensureFolderCatalogue(m);
