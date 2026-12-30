@@ -96,3 +96,18 @@ test('mixed root and nested ordering are independent and survive edits and rollo
  reorderCategoryLevel(jan,0,null,[...oldRoot].reverse());
  assert.deepEqual(categoryRootItems(m,0),oldRoot);
 });
+
+test('dynamic forecast end follows working date and calendar boundaries without altering full month budget',async()=>{
+ const {categoryForecastDate}=await import('../finance.js');
+ const s=fixture(),m=month(s,'2026-12-25'),x=m.cats[0];
+ x.food={daily:100,people:2,extra:300,period:3};
+ const before=structuredClone(x);
+ assert.equal(categoryForecastDate(x,'2026-12-25'),'2026-12-28');
+ assert.equal(categoryForecastDate(x,'2026-12-30'),'2027-01-02');
+ assert.equal(categoryForecastDate(x,'2028-02-27'),'2028-03-01');
+ assert.equal(categoryForecastDate(x,'2026-03-28'),'2026-03-31');
+ assert.equal(categoryForecastDate(m.cats[1],'2026-12-25'),null);
+ assert.deepEqual(x,before);assert.equal(budgetFor(x,'2026-12'),6500);
+ x.food.period=7;assert.equal(categoryForecastDate(x,'2026-12-25'),'2027-01-01');
+ assert.equal(budgetFor(x,'2026-12'),6500);
+});

@@ -106,6 +106,15 @@ export function setCategoryKind(c,kind,mode,key){
  }
  if(!c.food)c.expenseMode=mode==='detailed'?'detailed':'general';
 }
+// The forecast horizon is a calendar date relative to the selected working day.
+export function categoryForecastDate(c,date){
+ const days=c.food?.period;
+ if(!Number.isInteger(days)||days<1||days>31)return null;
+ const end=new Date(date+'T00:00:00Z');
+ if(!Number.isFinite(end.getTime()))return null;
+ end.setUTCDate(end.getUTCDate()+days);
+ return end.toISOString().slice(0,10);
+}
 export function budgetFor(c,key){return c.food?c.food.daily*c.food.people*daysInMonth(key)+c.food.extra:c.budget}
 // Both plans are stored in minor units. Food keeps its existing daily formula.
 export function setCategoryPlans(c,monthly,target,key){
