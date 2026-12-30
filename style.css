@@ -187,3 +187,7 @@ body{overscroll-behavior-y:none}
 .funds-summary .fact{white-space:nowrap}
 .funds-summary .balance-buffer{min-height:18px;line-height:18px}
 .balance-hero .funds-summary{padding-bottom:20px}
+
+/* Appearance controls share the existing menu row alignment. */
+.appearance-row{cursor:pointer}
+.appearance-row input[type=checkbox]{width:22px;height:22px;flex:none;margin:0;accent-color:#7955ca}
