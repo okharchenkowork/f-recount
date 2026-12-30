@@ -3,6 +3,29 @@ export const SCHEMA=1;
 export const GROUPS=['Необходимое','Желания','Накопления'];
 export const uid=()=>globalThis.crypto?.randomUUID?.()??`${Date.now()}-${Math.random().toString(36).slice(2)}`;
 export const minor=v=>{const n=Number(String(v).replace(/\s/g,'').replace(',','.'));if(!Number.isFinite(n)||Math.abs(n)>1e11)throw Error('Некорректная сумма');return Math.round(n*100)};
+// Custom number pad accepts addition, not decimal separator entry. A saved
+// amount can already contain cents; never round or discard these when adding.
+export function keypadTotal(value){
+ const v=String(value).trim();
+ if(!/^-?\d+(?:[.,]\d{0,2})?(?:\+\d+)*\+?$/.test(v))throw Error('Некорректная сумма');
+ let sum=0;
+ for(const part of v.replace(/\+$/,'').split('+')){
+  sum+=minor(part);
+  if(!Number.isSafeInteger(sum)||Math.abs(sum)>1e13)throw Error('Некорректная сумма');
+ }
+ return sum;
+}
+export function keypadNext(value,digit){
+ const v=String(value);
+ if(digit==='⌫'){const next=v.slice(0,-1);return next&&next!=='-'?next:'0'}
+ if(digit==='+'){
+  if(v.endsWith('+')||v.length>=39)return v;
+  try{keypadTotal(v);return v+'+'}catch{return v}
+ }
+ if(!/^\d$/.test(digit)||v.length>=40)return v;
+ const next=v==='0'?digit:v.endsWith('+0')?v.slice(0,-1)+digit:v+digit;
+ try{keypadTotal(next);return next}catch{return v}
+}
 export const localDay=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export const monthOf=date=>date.slice(0,7);
 export const daysInMonth=month=>{const [y,m]=month.split('-').map(Number);return new Date(y,m,0).getDate()};

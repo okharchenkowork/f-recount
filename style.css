@@ -277,4 +277,8 @@ html.custom-textpad-open #toast{top:calc(var(--visible-top,0px) + max(8px,var(--
 .dynamic-plan-summary{margin:14px 0 0;background:#f2ebfb;border-radius:16px;padding:13px;text-align:center;display:flex;flex-direction:column;gap:4px}
 .dynamic-plan-summary>span,.dynamic-plan-summary>small{font-size:13px;color:var(--muted)}
 .dynamic-plan-summary>strong{font-size:27px;line-height:1.2;overflow-wrap:anywhere}
-.category-card .category-amount .dynamic-amount-breakdown{font-size:11px;color:var(--muted);font-weight:400;text-align:right;letter-spacing:0;line-height:1.1;margin-top:3px}
+.dynamic-plan-line{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0;text-align:left}
+.dynamic-plan-line small{font-size:13px;color:var(--muted);min-width:0;overflow-wrap:anywhere}
+.dynamic-plan-line strong{font-size:27px;line-height:1.2;text-align:right;letter-spacing:-.4px;overflow-wrap:anywhere;min-width:0}
+.modal [data-keypad-save-label]{min-width:0;overflow-wrap:anywhere}
+.modal #keypad-value,.modal #category-expense-value{overflow-wrap:anywhere}

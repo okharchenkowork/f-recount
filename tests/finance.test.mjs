@@ -126,3 +126,23 @@ test('dynamic base is the automatic overall plan and extra belongs to monthly pl
  assert.equal(spentFor(x),45000);
  const ordinary=m.cats[1];ordinary.target=75100;assert.equal(targetFor(ordinary,'2026-12'),75100);
 });
+
+test('numeric keypad addition is exact and does not accept decimal separator keys',async()=>{
+ const {keypadNext,keypadTotal}=await import('../finance.js');
+ const type=(v,keys)=>[...keys].reduce(keypadNext,v);
+ assert.equal(type('100','+50'),'100+50');
+ assert.equal(keypadTotal(type('100','+50')),15000);
+ assert.equal(type('2000','+100+50'),'2000+100+50');
+ assert.equal(keypadTotal('2000+100+50'),215000);
+ assert.equal(type('100.25','+50'),'100.25+50');
+ assert.equal(keypadTotal('100.25+50'),15025);
+ assert.equal(type('100','.,'),'100');
+ assert.equal(type('100','++005'),'100+5');
+ assert.equal(type('100+50','⌫⌫⌫'),'100');
+ assert.equal(keypadTotal('100+'),10000);
+ assert.equal(keypadTotal('-100.25+50'),-5025);
+ assert.equal(keypadTotal('2+1')/100,3);
+ assert.throws(()=>keypadTotal('100+foo'));
+ assert.throws(()=>keypadTotal('100000000000+1'));
+ assert.equal(type('100000000000','+1'),'100000000000+');
+});
