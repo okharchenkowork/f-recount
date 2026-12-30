@@ -680,7 +680,7 @@ function showCategory(id){
  createCategoryEditPad(c,x,'full',fields);
  categoryEditPad.dynamic=!!x.food;
  const footer=x.food?`<div class="dynamic-plan-summary" id="dynamic-plan-summary"><span>План месяца</span><div class="dynamic-plan-line"><small></small><strong></strong></div></div>`:`<div class="summary-box"><p><span>Детализировано</span><b>${fmt(x.details.reduce((a,y)=>a+y.amount,0))}</b></p><p><span>Осталось</span><b>${fmt(budgetFor(x,c.key)-spentFor(x))}</b></p></div>${x.details.map(d=>`<div class="list-row"><span>${esc(d.note||'Расход')}<small> · ${esc(d.date)}</small></span><b>${fmt(d.amount)}</b></div>`).join('')}${button('+ Подробный расход','detail-add','secondary',`data-id="${esc(id)}"`)}`;
- openModal(x.name,`${categoryEditFields()}${categoryEditKeys('category-save',id)}${footer}`);
+ openModal(x.name,`${categoryEditFields()}${x.food?footer:''}${categoryEditKeys('category-save',id)}${x.food?'':footer}`);
  renderCategoryEditPad();
 }
 function categoryEditTarget(id,mode){
