@@ -345,3 +345,24 @@ html.custom-textpad-open #toast{top:calc(var(--visible-top,0px) + max(8px,var(--
 }
 .expense-sheet-footer>.dynamic-plan-summary{margin:4px 19px 6px}
 @media(max-height:500px){.expense-sheet-footer>.dynamic-plan-summary{padding:6px 13px;gap:0}.expense-sheet-footer>.dynamic-plan-summary .dynamic-plan-line strong{font-size:21px}}
+
+/* The amount and description are one family of entry fields. The real text
+   input is transparent; its enclosing row owns the same border and focus. */
+.modal .category-edit-fields .expense-note-field{
+ flex-direction:row;align-items:center;justify-content:space-between;gap:8px;
+ margin:0;padding:12px 13px;min-height:52px;
+ font-size:13px;font-weight:650;color:var(--muted);cursor:text;
+}
+.modal .expense-note-field>span{flex:none}
+.modal .expense-note-field input,
+.modal .expense-note-field input.textpad-active{
+ flex:1;min-width:0;width:auto;height:26.25px;
+ color:var(--ink);font-size:18px;font-weight:600;line-height:1.25;
+ padding:0 0 0 3px;border:0;border-radius:0;box-shadow:none;
+ background:transparent;outline:none;
+}
+.modal .expense-note-field:has(input:focus-visible){outline:3px solid #9e7bed;outline-offset:2px}
+.modal .expense-note-field.active:has(input:focus-visible){outline:none}
+.expense-sheet .category-edit-fields>[data-field="amount"],
+.expense-sheet .category-edit-fields>[data-field="spent"],
+.modal .category-edit-fields .expense-note-field{min-height:53px}
