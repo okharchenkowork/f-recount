@@ -366,8 +366,7 @@ html.custom-textpad-open #toast{top:calc(var(--visible-top,0px) + max(8px,var(--
 .modal .expense-note-field,.modal .expense-note-field input{-webkit-tap-highlight-color:transparent}
 .modal .expense-note-field input{-webkit-appearance:none;appearance:none}
 .modal .expense-note-field input:focus,.modal .expense-note-field input:focus-visible{outline:none;border:0;box-shadow:none;background:transparent}
-.modal .expense-note-field:focus-within{border-color:#7955ca;background:#ebe2fa;box-shadow:inset 0 0 0 1px #7955ca;outline:none}
-.modal .expense-note-field:focus-within>span{color:#6543a8}
+/* Both rows use the committed .active class, never the browser's pre-click focus. */
 .expense-sheet .category-edit-fields>[data-field="amount"],
 .expense-sheet .category-edit-fields>[data-field="spent"],
 .modal .category-edit-fields .expense-note-field{min-height:53px}
