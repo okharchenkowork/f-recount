@@ -268,3 +268,13 @@ html.custom-textpad-open #toast{top:calc(var(--visible-top,0px) + max(8px,var(--
 .modal .editor-breadcrumb svg{width:20px;height:20px;transform:rotate(180deg)}
 .modal .editor-folder-title{font-size:17px;margin:0 0 10px}
 .modal .editor-move-label{cursor:default}
+
+.dynamic-rate-line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto minmax(44px,.54fr);gap:6px;align-items:center;border:1px solid #e0d6ef;border-radius:14px;background:#f6f2fa;padding:7px 9px}
+.dynamic-rate-line>span{font-size:13px;font-weight:650;color:var(--muted)}
+.dynamic-rate-line .dynamic-times{font-size:18px;text-align:center}
+.dynamic-rate-line .dynamic-rate-value{padding:8px 5px;justify-content:center;background:#fff;min-width:0;min-height:40px}
+.dynamic-rate-line .dynamic-rate-value strong{font-size:17px;text-align:center;overflow-wrap:anywhere}
+.dynamic-plan-summary{margin:14px 0 0;background:#f2ebfb;border-radius:16px;padding:13px;text-align:center;display:flex;flex-direction:column;gap:4px}
+.dynamic-plan-summary>span,.dynamic-plan-summary>small{font-size:13px;color:var(--muted)}
+.dynamic-plan-summary>strong{font-size:27px;line-height:1.2;overflow-wrap:anywhere}
+.category-card .category-amount .dynamic-amount-breakdown{font-size:11px;color:var(--muted);font-weight:400;text-align:right;letter-spacing:0;line-height:1.1;margin-top:3px}

@@ -111,3 +111,18 @@ test('dynamic forecast end follows working date and calendar boundaries without 
  x.food.period=7;assert.equal(categoryForecastDate(x,'2026-12-25'),'2027-01-01');
  assert.equal(budgetFor(x,'2026-12'),6500);
 });
+
+test('dynamic base is the automatic overall plan and extra belongs to monthly plan; aggregate edits preserve legacy history',async()=>{
+ const {dynamicBase,targetFor,setDynamicSpent,spentFor}=await import('../finance.js');
+ const s=fixture(),m=month(s,'2026-12-25'),x=m.cats[0];
+ x.food={daily:10000,people:2,extra:50000,period:3};x.target=123;
+ x.spent=10000;x.details=[{id:'legacy',amount:20000},{id:'allocation',amount:5000,allocationId:'alloc'}];
+ const before=structuredClone(x.details);
+ assert.equal(dynamicBase(x,'2026-12'),620000);assert.equal(targetFor(x,'2026-12'),620000);
+ assert.equal(budgetFor(x,'2026-12'),670000);
+ assert.equal(calculate(s,'2026-12-25').groups[0].planDifference,-50000);
+ setDynamicSpent(x,45000);assert.equal(spentFor(x),45000);assert.equal(x.spent,20000);
+ assert.deepEqual(x.details,before);assert.throws(()=>setDynamicSpent(x,24999));
+ assert.equal(spentFor(x),45000);
+ const ordinary=m.cats[1];ordinary.target=75100;assert.equal(targetFor(ordinary,'2026-12'),75100);
+});

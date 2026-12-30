@@ -104,7 +104,7 @@ export function setCategoryKind(c,kind,mode,key){
  }else if(kind==='ordinary'&&c.food){
   c.budget=budgetFor(c,key);c.foodPreset=structuredClone(c.food);delete c.food;
  }
- if(!c.food)c.expenseMode=mode==='detailed'?'detailed':'general';
+ if(!c.food)c.expenseMode=mode==='detailed'?'detailed':'general';else delete c.expenseMode;
 }
 // The forecast horizon is a calendar date relative to the selected working day.
 export function categoryForecastDate(c,date){
@@ -115,7 +115,19 @@ export function categoryForecastDate(c,date){
  end.setUTCDate(end.getUTCDate()+days);
  return end.toISOString().slice(0,10);
 }
-export function budgetFor(c,key){return c.food?c.food.daily*c.food.people*daysInMonth(key)+c.food.extra:c.budget}
+export function dynamicBase(c,key){return c.food.daily*c.food.people*daysInMonth(key)}
+export function budgetFor(c,key){return c.food?dynamicBase(c,key)+c.food.extra:c.budget}
+// Dynamic overall plan is the recurring daily norm, excluding the one-off extra.
+export function targetFor(c,key){return c.food?dynamicBase(c,key):(c.target??0)}
+// A dynamic category has one visible spending total. Keep older detailed records
+// and allocations intact while editing the aggregate.
+export function setDynamicSpent(c,total){
+ if(!c.food||!Number.isSafeInteger(total)||total<0)throw Error('Проверьте сумму расходов');
+ const historical=c.details.reduce((a,x)=>a+x.amount,0);
+ if(total<historical)throw Error('Сумма меньше ранее записанных расходов. Для их изменения временно выберите обычную категорию.');
+ c.spent=total-historical;
+}
+
 // Both plans are stored in minor units. Food keeps its existing daily formula.
 export function setCategoryPlans(c,monthly,target,key){
  if(!Number.isSafeInteger(monthly)||monthly<0||!Number.isSafeInteger(target)||target<0)throw Error('Проверьте суммы планов');
@@ -143,7 +155,7 @@ export function closeCategoryBudget(c,key){
 
 export function calculate(s,date=dayOf(s)){
  const key=monthOf(date),m=month(s,date),planned=m.income.reduce((a,x)=>a+x.amount,0),received=m.income.filter(x=>x.received).reduce((a,x)=>a+x.amount,0);
- const groups=GROUPS.map((name,id)=>{const list=m.cats.filter(x=>x.group===id);return {id,name,spent:list.reduce((a,x)=>a+spentFor(x),0),total:list.reduce((a,x)=>a+budgetFor(x,key),0),target:list.reduce((a,x)=>a+x.target,0)}});
+ const groups=GROUPS.map((name,id)=>{const list=m.cats.filter(x=>x.group===id);return {id,name,spent:list.reduce((a,x)=>a+spentFor(x),0),total:list.reduce((a,x)=>a+budgetFor(x,key),0),target:list.reduce((a,x)=>a+targetFor(x,key),0)}});
  // C15 in the sheet is residual plan, not a separately assigned target.
  groups[2].total=planned-groups[0].total-groups[1].total;
  for(const g of groups){g.left=g.total-g.spent;g.percent=planned?g.total/planned*100:null;g.planDifference=g.target-g.total}
