@@ -785,7 +785,7 @@ app.addEventListener('touchend',e=>{
   setRefreshPull(0);
   if(!gesture.vertical&&Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.3){
    if(gesture.swipe==='income'){if(e.cancelable)e.preventDefault();setIncomePage(dx<0?1:0)}
-   else if(gesture.swipe==='balance'){if(e.cancelable)e.preventDefault();setBalancePage(dx>0?1:0)}
+   else if(gesture.swipe==='balance'){if(e.cancelable)e.preventDefault();setBalancePage(dx<0?1:0)}
   }
  }
 },{passive:false});
