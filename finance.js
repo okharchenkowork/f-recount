@@ -88,8 +88,20 @@ export function resetFinancialData(s,date=dayOf(s)){
 export function month(s,date=dayOf(s)){
  const key=monthOf(date);if(s.months[key])return s.months[key];
  const previous=Object.keys(s.months).sort().filter(k=>k<key).at(-1);const source=previous?s.months[previous]:s.settings.emptyStarter===true?emptyMonth(s.storages):initialState(date,!Array.isArray(s.settings.incomeRecipients)).months[key];
- // Recurring income and category plans carry; expenses, received flags and working balances reset.
- s.months[key]={balances:Object.fromEntries(s.storages.map(x=>[x.id,0])),income:source.income.filter(x=>x.recurring).map(x=>({...x,id:uid(),date:`${key}-${String(Math.min(Number(x.date.slice(-2)),daysInMonth(key))).padStart(2,'0')}`,received:false})),cats:source.cats.map(x=>({...structuredClone(x),spent:0,details:[]})),...(Array.isArray(source.categoryFolders)?{categoryFolders:structuredClone(source.categoryFolders)}:{}),...(source.categoryRootOrder?{categoryRootOrder:structuredClone(source.categoryRootOrder)}:{}),allocations:[]};return s.months[key];
+ // Recurring income and category accounting carry forward independently.
+ // Actual expenses and receipt flags remain until the user explicitly resets
+ // the open month. Preserve existing recurrence and balance rules.
+ s.months[key]={balances:Object.fromEntries(s.storages.map(x=>[x.id,0])),income:source.income.filter(x=>x.recurring).map(x=>({...structuredClone(x),id:uid(),date:`${key}-${String(Math.min(Number(x.date.slice(-2)),daysInMonth(key))).padStart(2,'0')}`})),cats:structuredClone(source.cats),...(Array.isArray(source.categoryFolders)?{categoryFolders:structuredClone(source.categoryFolders)}:{}),...(source.categoryRootOrder?{categoryRootOrder:structuredClone(source.categoryRootOrder)}:{}),allocations:structuredClone(source.allocations||[])};return s.months[key];
+}
+// Reset only the selected month, never any earlier or later ledger. Keep
+// planned income, budgets, dynamic settings, balances and account bindings.
+export function resetMonthAccounting(s,date=dayOf(s)){
+ validate(s);
+ const next=structuredClone(s),m=month(next,date);
+ for(const entry of m.income)entry.received=false;
+ for(const category of m.cats){category.spent=0;category.details=[]}
+ m.allocations=[];
+ return next;
 }
 // Legacy databases used section names directly. Keep them as stable membership
 // references while adding an explicit, ordered catalogue (including empty groups).
