@@ -210,6 +210,17 @@ function prepareTextFields(){
   field.setAttribute('autocapitalize','none');
  }
 }
+// The category metadata screen owns a permanently visible custom keyboard.
+function pinnedCategoryPad(field=textPadField){
+ return !!field&&field.id==='cat-name'&&modal.contains(field)&&!!field.closest('.category-name-form');
+}
+function finishTextEditing(){
+ if(!pinnedCategoryPad()){hideTextPad(true);return}
+ const field=textPadField;
+ field.classList.remove('textpad-active');
+ if(document.activeElement===field)field.blur();
+ textCaret.hidden=true;textHighlight.hidden=true;
+}
 function hideTextPad(blur=false){
  if(textPadField){textPadField.closest('.expense-note-field')?.classList.remove('active');textPadField.classList.remove('textpad-active');if(blur&&document.activeElement===textPadField)textPadField.blur()}
  if(nativeTextField){
@@ -259,7 +270,7 @@ function renderTextPad(){
 
 function showTextPad(field){
  if(!field?.matches('input[data-textpad]')||!modal.contains(field)||field.disabled||field===nativeTextField)return;
- if(textPadField===field&&!textPad.hidden){scheduleTextCaret();return;}
+ if(textPadField===field&&!textPad.hidden){if(pinnedCategoryPad(field))field.classList.add('textpad-active');scheduleTextCaret();return;}
  if(textPadField)textPadField.classList.remove('textpad-active');
  if(nativeTextField){nativeTextField.inputMode='none';nativeTextField.readOnly=textPadTouch();nativeTextField=null}
  textPadField=field;textPadField.classList.add('textpad-active');field.closest('.expense-note-field')?.classList.add('active');
@@ -296,7 +307,7 @@ function updateTextCaret(){
  textCaretFrame=0;
  const f=textPadField;
  textHighlight.hidden=true;
- if(!f?.readOnly||!modal.contains(f)||textPad.hidden){textCaret.hidden=true;return}
+ if(!f?.readOnly||!modal.contains(f)||textPad.hidden||(pinnedCategoryPad(f)&&!f.classList.contains('textpad-active'))){textCaret.hidden=true;return}
  // The custom caret lives outside the animated dialog. Track its position
  // while the dialog is sliding/scaling, not just on the first focus frame.
  if(modal.getAnimations?.().some(a=>a.playState==='running'||a.pending))scheduleTextCaret();
@@ -348,6 +359,7 @@ window.addEventListener('resize',scheduleTextCaret,{passive:true});
 document.addEventListener('selectionchange',()=>{if(textPadField)scheduleTextCaret()});
 function insertTextPad(value='',backspace=false){
  const field=textPadField;if(!field||!modal.contains(field))return;
+ if(pinnedCategoryPad(field))field.classList.add('textpad-active');
  let [start,end]=textSelection(field);
  if(backspace&&start===end&&start>0){const last=Array.from(field.value.slice(0,start)).at(-1);start-=last?.length||1}
  const max=field.maxLength>=0?Math.max(0,field.maxLength-(field.value.length-(end-start))):Infinity;
@@ -359,6 +371,10 @@ function insertTextPad(value='',backspace=false){
 }
 async function textPadAction(action,value){
  const field=textPadField;if(!field||!modal.contains(field))return;
+ if(pinnedCategoryPad(field)&&['insert','delete','left','right','select-all','paste'].includes(action)){
+  field.classList.add('textpad-active');
+  if(!textPadTouch())field.focus({preventScroll:true});
+ }
  switch(action){
   case'insert':insertTextPad(value);break;
   case'delete':insertTextPad('',true);break;
@@ -369,11 +385,11 @@ async function textPadAction(action,value){
   case'symbols':textPadSymbols=textPadSymbols?false:1;textPadShift=false;renderTextPad();break;
   case'more-symbols':textPadSymbols=textPadSymbols===1?2:1;renderTextPad();break;
   case'shift':textPadShift=!textPadShift;renderTextPad();break;
-  case'done':hideTextPad(true);break;
+  case'done':finishTextEditing();break;
   case'paste':
    // Clipboard access happens only on the explicit Paste button.
    try{const content=await navigator.clipboard.readText();if(field===textPadField&&modal.contains(field))insertTextPad(content)}
-   catch{if(field===textPadField&&modal.contains(field)){textPadNativeFallback=true;renderTextPad();notice('Вставка недоступна. При необходимости выберите системный ввод.')}}break;
+   catch{if(field===textPadField&&modal.contains(field)){if(pinnedCategoryPad(field))notice('Вставка недоступна');else{textPadNativeFallback=true;renderTextPad();notice('Вставка недоступна. При необходимости выберите системный ввод.')}}}break;
   case'native':
    // Explicit fallback for embedded browsers that do not support clipboard reads.
    hideTextPad(true);nativeTextField=field;field.readOnly=false;field.inputMode='text';field.focus({preventScroll:true});break;
@@ -443,6 +459,7 @@ modal.addEventListener('click',e=>{
  if(modal.querySelector('.income-sheet-body')&&e.target.closest('.income-sheet-body,.expense-sheet-footer')&&!e.target.matches('#date'))return;
  const field=e.target.closest('input[data-textpad]');
  if(field){placeTextCaret(field,e.clientX);showTextPad(field);return}
+ if(pinnedCategoryPad())return;
  if(e.target.closest('button,select,input:not([data-textpad]),textarea'))hideTextPad(!!modal.querySelector('.detail-keyboard-stage'));
 });
 modal.addEventListener('paste',e=>{
@@ -454,7 +471,7 @@ modal.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey){if(e.key.toLowerCase()==='a'){e.preventDefault();setTextSelection(field,0,field.value.length)}return}
  if(e.altKey)return;
  if(e.key==='Backspace'){e.preventDefault();insertTextPad('',true)}
- else if(e.key==='Enter'){e.preventDefault();hideTextPad(true)}
+ else if(e.key==='Enter'){e.preventDefault();finishTextEditing()}
  else if(e.key.length===1){e.preventDefault();insertTextPad(e.key)}
 });
 const refreshStatus=document.querySelector('#refresh-status');
@@ -1140,6 +1157,7 @@ function showCategoryName(id){
  const m=calculate(state).m,x=m.cats.find(x=>x.id===id);
  const dynamic=!!x?.food,mode=x?.expenseMode==='detailed'?'detailed':'general';
  openModal(x?'Изменить категорию':'Новая категория',`<div class="category-name-form"><label class="plan-key-field category-name-field"><span>Название</span><input id="cat-name" type="text" value="${esc(x?.name||'')}" data-textpad inputmode="none"></label><label class="plan-key-field category-name-field"><span>Тип категории</span><select id="cat-kind"><option value="ordinary" ${!dynamic?'selected':''}>Обычная</option><option value="dynamic" ${dynamic?'selected':''}>Динамическая</option></select></label><div id="cat-expense-options" class="plan-key-field category-name-field category-name-expense-field" ${dynamic?'hidden':''}><span>Учёт расходов</span><div class="category-editor-tabs expense-mode-switch" role="group" aria-label="Учёт расходов"><button data-action="category-expense-mode" data-mode="general" aria-pressed="${mode==='general'}" class="${mode==='general'?'active':''}">Общий</button><button data-action="category-expense-mode" data-mode="detailed" aria-pressed="${mode==='detailed'}" class="${mode==='detailed'?'active':''}">Подробные</button></div><input id="cat-expense-mode" type="hidden" value="${mode}"></div><label class="plan-key-field category-name-field"><span>Папка</span><select id="cat-section">${folderOptions(m,x?.section||'')}</select></label></div><div class="category-editor-footer">${button('Сохранить','category-name-save','solid',`data-id="${esc(id||'')}"`)}${x?button('Удалить','category-delete','danger',`data-id="${esc(x.id)}"`):''}${button('Назад','category-editor-group','secondary',`data-group="${editorGroup}"`)}</div>`,true);
+ showTextPad(modal.querySelector('#cat-name'));finishTextEditing();
 }
 function showCategoryFolder(name=''){
  openModal(name?'Изменить папку':'Новая папка',`${formField('Название','folder-name',name)}<div class="category-editor-footer">${button('Сохранить','category-folder-save','solid',`data-id="${esc(name)}"`)}${name?button('Удалить папку','category-folder-delete','danger',`data-id="${esc(name)}"`):''}${button('Назад','category-editor-group','secondary',`data-group="${editorGroup}"`)}</div>`,true);
