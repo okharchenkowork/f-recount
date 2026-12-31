@@ -670,3 +670,13 @@ html[data-theme="dark"]{
 .modal .income-entry-field:has(input.income-tag.textpad-active)>span,.modal:has(input.income-amount):not(:has(.detail-text-mode)) .income-entry-field:has(input.income-amount)>span{color:var(--purple)}
 .income-sheet-body .inline{margin:7px 0}
 .income-editor-bottom-space{height:64px;flex:none;pointer-events:none}
+
+/* Income editing: the row remains the edit target; its dedicated trash action
+   is separate, so tapping it cannot open the entry. */
+.modal .income-editor-row{gap:9px;padding:8px 10px}
+.modal .income-editor-edit{min-width:0;flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0;background:transparent;text-align:left}
+.modal .income-editor-edit>span{min-width:0;overflow-wrap:anywhere}
+.modal .income-editor-edit>b{flex:none;white-space:nowrap}
+.modal .income-editor-row>.category-detail-trash{flex:none}
+.modal .income-entry-actions>button{width:100%;min-width:0;white-space:nowrap}
+.modal .income-entry-field:has(.income-amount),.modal .income-entry-field:has(.income-tag){touch-action:manipulation}

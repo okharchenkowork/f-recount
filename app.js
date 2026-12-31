@@ -402,17 +402,45 @@ textPad.addEventListener('click',e=>{
 // Wait for the committed click before changing dialog geometry, so a touch
 // cannot move a field away from the finger between focus and click.
 let textPadPointerActive=false,textPadPointerTimer=0;
-modal.addEventListener('pointerdown',()=>{clearTimeout(textPadPointerTimer);textPadPointerActive=true});
+function incomeCustomField(target){
+ const field=target.closest?.('.income-entry-field')?.querySelector('input.income-amount,input.income-tag');
+ return field&&field!==nativeTextField?field:null;
+}
+modal.addEventListener('pointerdown',e=>{
+ clearTimeout(textPadPointerTimer);textPadPointerActive=true;
+ // On iOS a readonly field/label can still invoke native selection/focus
+ // scrolling. Keep the existing sheet and keypad intact until the tap commits.
+ const field=incomeCustomField(e.target);
+ if(field?.readOnly&&textPadTouch())e.preventDefault();
+});
 modal.addEventListener('pointerup',()=>{textPadPointerTimer=setTimeout(()=>{textPadPointerActive=false},500)});
 modal.addEventListener('pointercancel',()=>{clearTimeout(textPadPointerTimer);textPadPointerActive=false});
 modal.addEventListener('focusin',e=>{
- if(textPadPointerActive||e.target.matches('.income-sheet-body #source'))return;
+ if(textPadPointerActive||e.target.matches('.income-sheet-body #source,.income-sheet-body input[type=checkbox]'))return;
  if(e.target.matches('input[data-textpad]'))showTextPad(e.target);
  else if(e.target.matches('input,select,textarea'))hideTextPad();
 });
 modal.addEventListener('click',e=>{
  clearTimeout(textPadPointerTimer);textPadPointerActive=false;
  if(e.target.closest('[data-text-key],[data-action=close],[data-action=detail-back],.income-sheet-body #source'))return;
+ const incomeField=incomeCustomField(e.target);
+ if(incomeField){
+  // Handle the label and its value as a single tap, without a second
+  // synthesized click/focus on the input or a native viewport adjustment.
+  e.preventDefault();
+  if(incomeField.matches('.income-tag')){
+   if(!textPadTouch())incomeField.focus({preventScroll:true});
+   else if(document.activeElement!==incomeField&&modal.contains(document.activeElement))document.activeElement.blur();
+   if(e.target===incomeField)placeTextCaret(incomeField,e.clientX);
+   showTextPad(incomeField);
+  }else{
+   if(textPadField)hideTextPad(true);
+   if(!textPadTouch())incomeField.focus({preventScroll:true});
+  }
+  return;
+ }
+ // The recipient, checkboxes, and save button do not toggle the embedded pad.
+ if(modal.querySelector('.income-sheet-body')&&e.target.closest('.income-sheet-body,.expense-sheet-footer')&&!e.target.matches('#date'))return;
  const field=e.target.closest('input[data-textpad]');
  if(field){placeTextCaret(field,e.clientX);showTextPad(field);return}
  if(e.target.closest('button,select,input:not([data-textpad]),textarea'))hideTextPad(!!modal.querySelector('.detail-keyboard-stage'));
@@ -932,7 +960,7 @@ function showIncome(id=null,toggleOnly=false){
  <label class="plan-key-field income-entry-field"><span>Получатель</span><select id="source">${recipientNames(state).map(name=>`<option value="${esc(name)}" ${name===(i.source||'Прочее')?'selected':''}>${esc(name)}</option>`).join('')}</select></label>
  ${incomeEntryField('Хэштег','tag',i.tag,'text','class="income-tag"')}
  <label class="inline">Повторять ежемесячно <input type="checkbox" id="recurring" ${i.recurring?'checked':''}></label><label class="inline">Получено полностью <input type="checkbox" id="received" ${i.received?'checked':''}></label>
- ${keypadHtml('income-amount-key')}<div class="button-row">${button('Очистить','income-amount-clear','secondary')}${button('Сохранить','income-save','solid',`data-id="${esc(id||'')}" data-keypad-save-label="Сохранить"`)}${x?button('Удалить','income-delete','danger',`data-id="${esc(id)}"`):''}</div>`);
+ ${keypadHtml('income-amount-key')}<div class="button-row income-entry-actions">${button('Сохранить','income-save','solid',`data-id="${esc(id||'')}" data-keypad-save-label="Сохранить"`)}</div>`);
  modal.querySelector('.expense-sheet-body')?.classList.add('income-sheet-body');
  const field=modal.querySelector('#amount.income-amount');
  if(field){field.focus({preventScroll:true});renderIncomeKeypad()}
@@ -945,7 +973,7 @@ function editIncomeKeypad(digit){
  if(!modal.querySelector('#amount.income-amount')||modal.querySelector('.detail-text-mode'))return;
  incomePadValue=keypadNext(incomePadValue,digit);renderIncomeKeypad();
 }
-function showEditor(){const list=calculate(state).m.income;openExpenseModal('Редактор поступлений',`${list.map(x=>`<button class="list-row" data-action="income-edit" data-id="${esc(x.id)}"><span>${esc(x.date)} · ${esc(x.source)}<br><small>#${esc(x.tag)}</small></span><b>${fmt(x.amount)}</b></button>`).join('')}${button('+ Добавить поступление','income-add')}<div class="income-editor-bottom-space" aria-hidden="true"></div>`)}
+function showEditor(){const list=calculate(state).m.income;openExpenseModal('Редактор поступлений',`${list.map(x=>`<div class="list-row income-editor-row"><button class="income-editor-edit" data-action="income-edit" data-id="${esc(x.id)}"><span>${esc(x.date)} · ${esc(x.source)}<br><small>#${esc(x.tag)}</small></span><b>${fmt(x.amount)}</b></button>${button(ico('trash'),'income-delete','danger category-detail-trash',`data-id="${esc(x.id)}" aria-label="Удалить поступление" title="Удалить поступление"`)}</div>`).join('')}${button('+ Добавить поступление','income-add')}<div class="income-editor-bottom-space" aria-hidden="true"></div>`)}
 let recipientDraft=null;
 function showIncomeRecipients(){
  const original=recipientNames(state);
