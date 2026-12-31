@@ -176,3 +176,29 @@ test('existing ledger is not rewritten by template initialization or month rollo
  assert.deepEqual(legacy.months['2026-12'],before.months['2026-12']);
  assert.equal(legacy.settings.incomeRecipients,undefined);
 });
+
+test('deleting one ordinary detail preserves manual spending and other expenses',async()=>{
+ const {removeCategoryDetail,spentFor}=await import('../finance.js');
+ const s=fixture(),m=month(s,'2026-12-25'),x=m.cats[1];
+ x.spent=4000;x.budget=10000;x.details=[{id:'a',amount:1000},{id:'b',amount:2000}];
+ const before=calculate(s,'2026-12-25').expenses;
+ assert.equal(removeCategoryDetail(m,x.id,'a'),1000);
+ assert.deepEqual(x.details,[{id:'b',amount:2000}]);assert.equal(x.spent,4000);
+ assert.equal(spentFor(x),6000);assert.equal(calculate(s,'2026-12-25').expenses,before-1000);
+ assert.throws(()=>removeCategoryDetail(m,x.id,'a'));
+});
+test('deleting an allocated detail preserves remaining allocation and later undo',async()=>{
+ const {removeCategoryDetail}=await import('../finance.js');
+ const s=fixture(),m=month(s,'2026-12-25');m.income.push({amount:200000,received:true});m.balances.black=150000;
+ const rows=[{categoryId:'u0',amount:10000},{categoryId:'u0',amount:10000},{categoryId:'u1',amount:30000}];
+ assert.equal(distribute(s,rows,-50000,'2026-12-25'),0);
+ const x=m.cats.find(c=>c.id==='u0'),id=x.details[0].id;
+ removeCategoryDetail(m,x.id,id);
+ assert.equal(x.details.length,1);assert.deepEqual(m.allocations[0].entries,rows.slice(1));
+ assert.equal(calculate(s,'2026-12-25').difference,-10000);
+ undoAllocation(s,'2026-12-25');assert.equal(calculate(s,'2026-12-25').difference,-50000);
+ assert.equal(x.details.length,0);assert.equal(m.allocations.length,0);
+ distribute(s,[{categoryId:'u0',amount:50000}],-50000,'2026-12-25');
+ removeCategoryDetail(m,x.id,x.details[0].id);assert.equal(m.allocations.length,0);
+ assert.equal(calculate(s,'2026-12-25').difference,-50000);
+});

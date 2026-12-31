@@ -202,6 +202,24 @@ export function distribute(s,entries,expectedDifference,date=dayOf(s)) {
  const total=entries.reduce((a,x)=>a+x.amount,0);if(!Number.isSafeInteger(total)||total<=0||total>-expectedDifference)throw Error('Сумма распределения должна быть не больше расхода.');if(entries.some(e=>!Number.isSafeInteger(e.amount)||e.amount<=0||!c.m.cats.some(x=>x.id===e.categoryId)))throw Error('Проверьте суммы и категории.');
  const id=uid();for(const x of entries){const item=c.m.cats.find(y=>y.id===x.categoryId);item.details.push({id:uid(),date,amount:x.amount,note:'Сверка баланса',allocationId:id});}c.m.allocations.push({id,date,base:expectedDifference,entries:structuredClone(entries)});return calculate(s,date).difference;
 }
+// Delete one detailed expense and, if it participates in a balance allocation,
+ // keep the remaining allocation entries consistent with the ledger.
+export function removeCategoryDetail(m,categoryId,entryId){
+ const c=m.cats.find(x=>x.id===categoryId),index=c?.details.findIndex(d=>d.id===entryId)??-1;
+ if(index<0)throw Error('Расход не найден');
+ const d=c.details[index];
+ if(d.allocationId){
+  const allocation=m.allocations.find(a=>a.id===d.allocationId);
+  if(allocation){
+   const i=allocation.entries.findIndex(e=>e.categoryId===categoryId&&e.amount===d.amount);
+   if(i<0)throw Error('Не удалось сопоставить расход с распределением разницы');
+   allocation.entries.splice(i,1);
+   if(!allocation.entries.length)m.allocations=m.allocations.filter(a=>a!==allocation);
+  }
+ }
+ c.details.splice(index,1);
+ return d.amount;
+}
 export function undoAllocation(s,date=dayOf(s)){const m=month(s,date),a=m.allocations.pop();if(!a)return false;for(const c of m.cats)c.details=c.details.filter(x=>x.allocationId!==a.id);return true}
 export function moneyIn(value,from,to,rates){if(from===to)return value/100;const a=rates.values[from],b=rates.values[to];return a>0&&b>0?value/100*a/b:null;}
 export function savingsTotal(s,code){let sum=0;for(const block of s.savings){const n=moneyIn(block.entries.reduce((a,x)=>a+x.amount,0),block.currency,code,s.rates);if(n===null)return null;sum+=n}return sum;}

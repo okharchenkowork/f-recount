@@ -592,3 +592,12 @@ html[data-theme="dark"]{
   --theme-editor-breadcrumb:#d1d5dd;
   --theme-footer-note:#b8bbc4;
 }
+
+/* Pencil editor: plain balance line and independent confirmed deletion controls. */
+.category-full-remaining{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px;padding:0 2px;font-size:14px}
+.category-manual-locked{cursor:default}
+.category-manual-locked strong{color:var(--muted)}
+.modal .category-full-detail>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.modal .category-full-detail>b{white-space:nowrap}
+.modal .category-detail-trash{flex:none;display:grid;place-items:center;width:36px;min-height:36px;padding:0;border-radius:10px}
+.modal .category-detail-trash svg{width:20px;height:20px}
