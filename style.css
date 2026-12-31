@@ -78,7 +78,6 @@
 .category-toggle:focus-visible{outline:3px solid var(--theme-focus-outline,#9e7bed);outline-offset:2px;border-radius:12px}
 .category-copy{flex:1;min-width:0;overflow-wrap:anywhere}
 .category-copy b{display:block;font-size:16px;line-height:1.25;font-weight:650}
-.category-toggle .category-copy b{font-size:17px;font-weight:720}
 .category-copy small,.category-card .category-row small{display:block;font-size:12px;margin-top:4px;color:var(--muted);font-weight:400}
 .category-card .category-amount{font-size:20px;white-space:nowrap;letter-spacing:-.45px;font-weight:720;flex-shrink:0}
 .category-arrow{display:grid;place-items:center;flex:0 0 22px;color:var(--muted)}
