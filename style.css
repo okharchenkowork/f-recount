@@ -657,3 +657,16 @@ html[data-theme="dark"]{
 .modal .income-sheet-body input[type=date]::-webkit-date-and-time-value{min-width:0;max-width:100%;text-align:left}
 .modal .income-sheet-body select{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .income-sheet-body .inline input[type=checkbox]{flex:none}
+
+/* Compact income fields use the category entry pattern: left label, right value. */
+.modal .income-entry-field{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;margin:0 0 7px;padding:12px 13px;min-height:53px}
+.modal .income-entry-field>span{flex:none;min-width:0;max-width:48%;overflow-wrap:anywhere}
+.modal .income-sheet-body .income-entry-field input,.modal .income-sheet-body .income-entry-field select{flex:1 1 0;width:0;min-width:0;max-width:100%;padding:0;border:0;border-radius:0;box-shadow:none;outline:none;background:transparent;line-height:1.25;text-align:right;font-size:16px;font-weight:650;color:var(--ink)}
+.modal .income-sheet-body .income-entry-field input.income-amount{font-size:21px;font-variant-numeric:tabular-nums}
+.modal .income-entry-field select{text-align-last:right}
+.modal .income-entry-field input[type=date]::-webkit-date-and-time-value{text-align:right}
+.modal:has(input.income-amount):not(:has(.detail-text-mode)) .income-entry-field:has(input.income-amount),
+.modal .income-entry-field:has(input.income-tag.textpad-active){border-color:var(--theme-focus,#7955ca);background:var(--theme-field-active-bg,#ebe2fa)}
+.modal .income-entry-field:has(input.income-tag.textpad-active)>span,.modal:has(input.income-amount):not(:has(.detail-text-mode)) .income-entry-field:has(input.income-amount)>span{color:var(--purple)}
+.income-sheet-body .inline{margin:7px 0}
+.income-editor-bottom-space{height:64px;flex:none;pointer-events:none}

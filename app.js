@@ -284,7 +284,10 @@ function measureTextField(field){
  textCaretMeasure.font=c.font||[c.fontWeight,c.fontSize,c.fontFamily].join(' ');
  if('letterSpacing' in textCaretMeasure)textCaretMeasure.letterSpacing=c.letterSpacing==='normal'?'0px':c.letterSpacing;
  const width=n=>textCaretMeasure.measureText(field.value.slice(0,n)).width;
- return {c,r,left,right,width};
+ const spare=Math.max(0,right-left-width(field.value.length));
+ const align=c.textAlign;
+ const textOffset=align==='right'||(align==='end'&&c.direction!=='rtl')?spare:align==='center'?spare/2:0;
+ return {c,r,left,right,width,textOffset};
 }
 function scheduleTextCaret(){
  if(!textCaretFrame)textCaretFrame=requestAnimationFrame(updateTextCaret);
@@ -298,12 +301,12 @@ function updateTextCaret(){
  // while the dialog is sliding/scaling, not just on the first focus frame.
  if(modal.getAnimations?.().some(a=>a.playState==='running'||a.pending))scheduleTextCaret();
  const [start,end]=textSelection(f);
- const {c,r,left,right,width}=measureTextField(f),m=modal.getBoundingClientRect(),o=overlay.getBoundingClientRect();
+ const {c,r,left,right,width,textOffset}=measureTextField(f),m=modal.getBoundingClientRect(),o=overlay.getBoundingClientRect();
  if(r.bottom<=m.top||r.top>=m.bottom){textCaret.hidden=true;return}
  if(start!==end){
   textCaret.hidden=true;
   const height=parseFloat(c.fontSize)*1.28,y=r.top+(r.height-height)/2;
-  const x1=Math.max(left,left+width(start)-f.scrollLeft),x2=Math.min(right,left+width(end)-f.scrollLeft);
+  const x1=Math.max(left,left+textOffset+width(start)-f.scrollLeft),x2=Math.min(right,left+textOffset+width(end)-f.scrollLeft);
   // iOS readonly inputs can carry the selected range without drawing it.
   // Paint only its visible part, clipped to both the input and the modal.
   if(x2>x1&&y>=m.top&&y+height<=m.bottom){
@@ -313,7 +316,7 @@ function updateTextCaret(){
   }
   return;
  }
- const advance=width(start),available=right-left;
+ const advance=textOffset+width(start),available=right-left;
  if(advance-f.scrollLeft>available)f.scrollLeft=advance-available+1;
  else if(advance-f.scrollLeft<0)f.scrollLeft=advance;
  const x=Math.max(left,Math.min(right,left+advance-f.scrollLeft));
@@ -330,7 +333,7 @@ function setTextSelection(field,start,end=start){
 }
 function placeTextCaret(field,x){
  if(!field.readOnly||!Number.isFinite(x)||x===0)return;
- const {left,width}=measureTextField(field),target=x-left+field.scrollLeft;
+ const {left,width,textOffset}=measureTextField(field),target=x-left-textOffset+field.scrollLeft;
  let pos=0,best=Infinity;
  for(let i=0;i<=field.value.length;i++){const d=Math.abs(width(i)-target);if(d<best){best=d;pos=i}}
  setTextSelection(field,pos);
@@ -914,6 +917,9 @@ function saveCategory(id){
   if(change(()=>Object.assign(x,{spent,target,budget}))){categoryEditPad=null;closeModal()}
  }
 }
+function incomeEntryField(label,id,value,type='text',extra=''){
+ return `<label class="plan-key-field income-entry-field"><span>${esc(label)}</span><input id="${id}" type="${type}" value="${esc(value)}" ${type==='text'&&!/inputmode=/.test(extra)?'data-textpad inputmode="none"':''} ${extra}></label>`;
+}
 let incomePadValue='0';
 function showIncome(id=null,toggleOnly=false){
  const x=calculate(state).m.income.find(x=>x.id===id),i=x||{date:dayOf(state),amount:0,source:incomeRecipients(state)[0]||'Я',tag:'',received:false,recurring:true};
@@ -922,9 +928,9 @@ function showIncome(id=null,toggleOnly=false){
   return;
  }
  incomePadValue=valueInput(i.amount);
- openExpenseModal(x?'Редактировать доход':'Новый доход',`${formField('Дата','date',i.date,'date')}${formField('Сумма в грн','amount',incomePadValue,'text','readonly inputmode="none" class="income-amount"')}
- <label>Получатель<select id="source">${recipientNames(state).map(name=>`<option value="${esc(name)}" ${name===(i.source||'Прочее')?'selected':''}>${esc(name)}</option>`).join('')}</select></label>
- ${formField('Хэштег','tag',i.tag,'text','class="income-tag"')}
+ openExpenseModal(x?'Редактировать доход':'Новый доход',`${incomeEntryField('Дата','date',i.date,'date')}${incomeEntryField('Сумма в грн','amount',incomePadValue,'text','readonly inputmode="none" class="income-amount"')}
+ <label class="plan-key-field income-entry-field"><span>Получатель</span><select id="source">${recipientNames(state).map(name=>`<option value="${esc(name)}" ${name===(i.source||'Прочее')?'selected':''}>${esc(name)}</option>`).join('')}</select></label>
+ ${incomeEntryField('Хэштег','tag',i.tag,'text','class="income-tag"')}
  <label class="inline">Повторять ежемесячно <input type="checkbox" id="recurring" ${i.recurring?'checked':''}></label><label class="inline">Получено полностью <input type="checkbox" id="received" ${i.received?'checked':''}></label>
  ${keypadHtml('income-amount-key')}<div class="button-row">${button('Очистить','income-amount-clear','secondary')}${button('Сохранить','income-save','solid',`data-id="${esc(id||'')}" data-keypad-save-label="Сохранить"`)}${x?button('Удалить','income-delete','danger',`data-id="${esc(id)}"`):''}</div>`);
  modal.querySelector('.expense-sheet-body')?.classList.add('income-sheet-body');
@@ -939,7 +945,7 @@ function editIncomeKeypad(digit){
  if(!modal.querySelector('#amount.income-amount')||modal.querySelector('.detail-text-mode'))return;
  incomePadValue=keypadNext(incomePadValue,digit);renderIncomeKeypad();
 }
-function showEditor(){const list=calculate(state).m.income;openExpenseModal('Редактор поступлений',`${list.map(x=>`<button class="list-row" data-action="income-edit" data-id="${esc(x.id)}"><span>${esc(x.date)} · ${esc(x.source)}<br><small>#${esc(x.tag)}</small></span><b>${fmt(x.amount)}</b></button>`).join('')}${button('+ Добавить поступление','income-add')}`)}
+function showEditor(){const list=calculate(state).m.income;openExpenseModal('Редактор поступлений',`${list.map(x=>`<button class="list-row" data-action="income-edit" data-id="${esc(x.id)}"><span>${esc(x.date)} · ${esc(x.source)}<br><small>#${esc(x.tag)}</small></span><b>${fmt(x.amount)}</b></button>`).join('')}${button('+ Добавить поступление','income-add')}<div class="income-editor-bottom-space" aria-hidden="true"></div>`)}
 let recipientDraft=null;
 function showIncomeRecipients(){
  const original=recipientNames(state);
