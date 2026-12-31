@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.0.0-beta.1 — 2026-12-31
+
+First 1.0 beta: a working application feature set available for continued testing and refinement. This is a pre-release, not the final stable 1.0.0.
+
+- Unified category and folder title typography.
+- Reordered the ordinary category editor: monthly plan, regular plan, remaining budget, aggregate expense and details; the monthly plan is initially focused.
+- Added a comparison footer for each selected category group, showing the sum of monthly and regular assigned plans and the signed color-coded difference without double-counting folders.
+- Dynamic categories show the monthly remainder in parentheses on the left, and the forecast end date (DD.MM) followed by the period norm on the right. Financial formulas remain unchanged.
+- Streamlined income entry: removed the receipt checkbox from create/edit; new entries start unreceived, existing receipt state is preserved, and the receipt confirmation remains available separately. A left back arrow returns to the operation list.
+- Retained the original purple, classic light and classic dark themes. Removed the experimental blue theme; profiles previously using it fall back to the original purple theme without changing their ledger.
+
+Validation: 58 automated tests and synthetic mobile/desktop UI checks including theme fallback and income/category behavior; no real financial data or credentials used.
+
+Rollback snapshot: [v0.4.0-beta.12](https://github.com/okharchenkowork/f-recount/releases/tag/v0.4.0-beta.12).
+
 ## v0.4.0-beta.12 — 2026-12-31
 
 Appearance, Dynamic Budget Forecast & Income Editor beta.
