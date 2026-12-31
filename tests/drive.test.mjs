@@ -72,3 +72,13 @@ test('fractional display is opt-in and survives snapshots without changing minor
  const hidden=makeSnapshot(restored);assert.equal(hidden.state.settings.showCents,undefined);
  assert.equal(hidden.state.months['2026-12'].balances.black,123456);
 });
+
+test('new recipient labels sync; untouched older templates remain clean and custom ledgers stay protected',()=>{
+ const legacy=initialState('2026-12-25',true);
+ assert.equal(hasLocalEdits(legacy),false);
+ legacy.months['2026-12'].cats[0].food.daily=100;
+ assert.equal(hasLocalEdits(legacy),true);
+ const s=state();s.settings.incomeRecipients[1]='Семья';
+ assert.equal(hasLocalEdits(s),true);
+ assert.deepEqual(makeSnapshot(s,[],'recipient-test').state.settings.incomeRecipients,['Я','Семья','Получатель 3']);
+});

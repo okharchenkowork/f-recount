@@ -18,7 +18,7 @@ const revisionOk=r=>typeof r==='string'&&revPattern.test(r);
 // A fresh browser should pull an existing cloud copy; a legacy local ledger
 // must never be silently replaced simply because its old sync flag is clean.
 export function hasLocalEdits(state){
- const defaults=initialState(state.created||Object.keys(state.months).sort()[0]+'-01');
+ const defaults=initialState(state.created||Object.keys(state.months).sort()[0]+'-01',!Array.isArray(state.settings.incomeRecipients));
  const keys=['settings','storages','buffer','savings'];
  if(keys.some(k=>JSON.stringify(state[k])!==JSON.stringify(defaults[k])))return true;
  const empty=Object.values(defaults.months)[0];

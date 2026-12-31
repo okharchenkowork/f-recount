@@ -29,18 +29,29 @@ export function keypadNext(value,digit){
 export const localDay=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 export const monthOf=date=>date.slice(0,7);
 export const daysInMonth=month=>{const [y,m]=month.split('-').map(Number);return new Date(y,m,0).getDate()};
-export function initialState(date=localDay()) {
+export const DEFAULT_INCOME_RECIPIENTS=['Я','Получатель 2','Получатель 3'];
+export function incomeRecipients(s){
+ return Array.isArray(s.settings.incomeRecipients)?s.settings.incomeRecipients:['Я','Катя','Прочее'];
+}
+// The legacy seed is used only for compatibility with pre-existing profiles
+// and the pristine-local-database check. New profiles always use the neutral seed.
+export function initialState(date=localDay(),legacy=false) {
  const cat=(id,name,group,section='',extra={})=>({id,name,group,section,spent:0,budget:0,target:0,details:[],...extra});
- const cats=[cat('food','Продукты',0,'',{food:{daily:10000,people:2,extra:0,period:3}}),...['Жильё','Телефоны','iCloud','Duolingo','Spotify','Интернет','Проезд'].map((n,i)=>cat('u'+i,n,0,'Коммунальные / подписки')),...['Мелкие расходы','Я','Катя'].map((n,i)=>cat('h'+i,n,0,'Уход / гигиена')), ...['Мелкие расходы','Ребёнок','Одежда','Здоровье','Подарки'].map((n,i)=>cat('n'+i,n,0,'Другое необходимое')),cat('w0','Без категории',1),cat('s0','Без категории',2)];
- // No personal financial figures are shipped in the hosted code. Food plan starts at zero until configured.
- cats[0].food.daily=0;
- const state={schema:SCHEMA,settings:{primary:'UAH',secondary:'USD',workingDate:null},storages:[{id:'black',name:'Чёрная',bankId:null},{id:'white',name:'Белая',bankId:null},{id:'cash',name:'Наличные',bankId:null}],buffer:{amount:0,separate:false},savings:[],months:{},rates:{date:null,values:{UAH:1}},lastRefresh:null,created:date};
+ const cats=legacy
+  ? [cat('food','Продукты',0,'',{food:{daily:0,people:2,extra:0,period:3}}),...['Жильё','Телефоны','iCloud','Duolingo','Spotify','Интернет','Проезд'].map((n,i)=>cat('u'+i,n,0,'Коммунальные / подписки')),...['Мелкие расходы','Я','Катя'].map((n,i)=>cat('h'+i,n,0,'Уход / гигиена')),...['Мелкие расходы','Ребёнок','Одежда','Здоровье','Подарки'].map((n,i)=>cat('n'+i,n,0,'Другое необходимое')),cat('w0','Без категории',1),cat('s0','Без категории',2)]
+  : [cat('food','Продукты',0,'',{food:{daily:0,people:0,extra:0,period:0}}),
+     ...['Квартира','Телефоны','iCloud','Spotify','Интернет'].map((n,i)=>cat('u'+i,n,0,'Коммуналка и подписки')),
+     cat('h0','Стрижка',0,'Уход и гигиена'),cat('h1','Другое',0,'Уход и гигиена',{expenseMode:'detailed'}),
+     cat('n0','Одежда',0,'Другое необходимое'),cat('n1','Здоровье',0,'Другое необходимое'),cat('n2','Мелкие расходы',0,'Другое необходимое',{expenseMode:'detailed'}),
+     cat('w0','Без категории',1),cat('s0','Без категории',2)];
+ // New profiles start with editable names but no financial data or operations.
+ const state={schema:SCHEMA,settings:{primary:'UAH',secondary:'USD',workingDate:null,...(legacy?{}:{incomeRecipients:[...DEFAULT_INCOME_RECIPIENTS]})},storages:[{id:'black',name:'Чёрная',bankId:null},{id:'white',name:'Белая',bankId:null},{id:'cash',name:'Наличные',bankId:null}],buffer:{amount:0,separate:false},savings:[],months:{},rates:{date:null,values:{UAH:1}},lastRefresh:null,created:date};
  state.months[monthOf(date)]={balances:{black:0,white:0,cash:0},income:[],cats,allocations:[]};return state;
 }
 export const dayOf=s=>s.settings.workingDate||localDay();
 export function month(s,date=dayOf(s)){
  const key=monthOf(date);if(s.months[key])return s.months[key];
- const previous=Object.keys(s.months).sort().filter(k=>k<key).at(-1);const source=previous?s.months[previous]:initialState(date).months[key];
+ const previous=Object.keys(s.months).sort().filter(k=>k<key).at(-1);const source=previous?s.months[previous]:initialState(date,!Array.isArray(s.settings.incomeRecipients)).months[key];
  // Recurring income and category plans carry; expenses, received flags and working balances reset.
  s.months[key]={balances:Object.fromEntries(s.storages.map(x=>[x.id,0])),income:source.income.filter(x=>x.recurring).map(x=>({...x,id:uid(),date:`${key}-${String(Math.min(Number(x.date.slice(-2)),daysInMonth(key))).padStart(2,'0')}`,received:false})),cats:source.cats.map(x=>({...structuredClone(x),spent:0,details:[]})),...(Array.isArray(source.categoryFolders)?{categoryFolders:structuredClone(source.categoryFolders)}:{}),...(source.categoryRootOrder?{categoryRootOrder:structuredClone(source.categoryRootOrder)}:{}),allocations:[]};return s.months[key];
 }

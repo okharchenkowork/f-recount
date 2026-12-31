@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {ini
 const fixture=()=>initialState('2026-12-25');
 test('буфер не задваивается, перемещение не меняет факт',()=>{let s=fixture(),m=month(s,'2026-12-25');s.buffer.amount=1000000;m.balances.black=1500000;assert.equal(calculate(s,'2026-12-25').fact,1500000);m.balances.black=500000;s.buffer.separate=true;assert.equal(calculate(s,'2026-12-25').fact,1500000)});
 test('подтверждение дохода управляет ожидаемым балансом, а не фактом',()=>{let s=fixture(),m=month(s,'2026-12-25');m.income.push({id:'1',date:'2026-12-01',source:'Я',tag:'Работа',amount:100000,received:false});const before=calculate(s,'2026-12-25');m.income[0].received=true;const after=calculate(s,'2026-12-25');assert.equal(before.fact,after.fact);assert.equal(after.expected-before.expected,100000);assert.equal(after.planned,before.planned)});
-test('разнести минус и отменить; двойное применение недопустимо',()=>{let s=fixture(),m=month(s,'2026-12-25');m.income.push({amount:800000,received:true});m.balances.black=735000;assert.equal(calculate(s,'2026-12-25').difference,-65000);assert.equal(distribute(s,[{categoryId:'food',amount:40000},{categoryId:'u6',amount:25000}],-65000,'2026-12-25'),0);assert.throws(()=>distribute(s,[{categoryId:'food',amount:65000}],-65000,'2026-12-25'));assert.equal(undoAllocation(s,'2026-12-25'),true);assert.equal(calculate(s,'2026-12-25').difference,-65000)});
+test('разнести минус и отменить; двойное применение недопустимо',()=>{let s=fixture(),m=month(s,'2026-12-25');m.income.push({amount:800000,received:true});m.balances.black=735000;assert.equal(calculate(s,'2026-12-25').difference,-65000);assert.equal(distribute(s,[{categoryId:'food',amount:40000},{categoryId:'u4',amount:25000}],-65000,'2026-12-25'),0);assert.throws(()=>distribute(s,[{categoryId:'food',amount:65000}],-65000,'2026-12-25'));assert.equal(undoAllocation(s,'2026-12-25'),true);assert.equal(calculate(s,'2026-12-25').difference,-65000)});
 test('новый месяц не стирает старый; шаблоны переносятся с нуля',()=>{let s=fixture(),m=month(s,'2026-12-25');m.balances.black=10000;m.income.push({id:'a',date:'2026-12-31',amount:15000,recurring:true,received:true});m.cats[1].spent=500;s.buffer.amount=100;s.savings.push({id:'a',currency:'USD',entries:[]});let f=month(s,'2027-02-01');assert.equal(f.income[0].date,'2027-02-28');assert.equal(f.income[0].received,false);assert.equal(f.balances.black,0);assert.equal(f.cats[1].spent,0);assert.equal(m.cats[1].spent,500);assert.equal(s.savings.length,1)});
 test('остаток КІН и прогноз; округление',()=>{let s=fixture(),m=month(s,'2026-12-25');m.income.push({amount:3000000,received:true});m.cats[0].food={daily:10000,people:1,extra:10000};m.cats[1].budget=20000;m.cats.find(x=>x.group===1).budget=40000;let c=calculate(s,'2026-12-25');assert.equal(c.groups[0].total,340000);assert.equal(c.groups[2].total,2620000);assert.equal(minor('135,79'),13579)});
 test('нет курса — нет ложного нуля',()=>{let s=fixture();s.savings=[{currency:'USD',entries:[{amount:10000}]}];assert.equal(savingsTotal(s,'UAH'),null);s.rates.values.USD=40;assert.equal(savingsTotal(s,'UAH'),4000);assert.equal(moneyIn(400000,'UAH','USD',s.rates),100)});
@@ -145,4 +145,34 @@ test('numeric keypad addition is exact and does not accept decimal separator key
  assert.throws(()=>keypadTotal('100+foo'));
  assert.throws(()=>keypadTotal('100000000000+1'));
  assert.equal(type('100000000000','+1'),'100000000000+');
+});
+
+test('new profiles have only the neutral, empty starter template',async()=>{
+ const {incomeRecipients,categoryFolders,categoryRootItems}=await import('../finance.js');
+ const s=fixture(),m=month(s,'2026-12-25');
+ assert.deepEqual(incomeRecipients(s),['Я','Получатель 2','Получатель 3']);
+ assert.deepEqual(m.income,[]);
+ assert.deepEqual(m.cats.filter(x=>x.group===0).map(x=>x.name),['Продукты','Квартира','Телефоны','iCloud','Spotify','Интернет','Стрижка','Другое','Одежда','Здоровье','Мелкие расходы']);
+ assert.deepEqual(categoryFolders(m,0),['Коммуналка и подписки','Уход и гигиена','Другое необходимое']);
+ assert.deepEqual(categoryRootItems(m,0),['c:food','f:Коммуналка и подписки','f:Уход и гигиена','f:Другое необходимое']);
+ assert.deepEqual(m.cats[0].food,{daily:0,people:0,extra:0,period:0});
+ assert.deepEqual(m.cats.filter(x=>x.expenseMode==='detailed').map(x=>x.name),['Другое','Мелкие расходы']);
+ assert.ok(m.cats.every(x=>x.spent===0&&x.budget===0&&x.target===0&&x.details.length===0));
+ const c=calculate(s,'2026-12-25');assert.equal(c.planned,0);assert.equal(c.expected,0);assert.equal(c.difference,0);
+ s.settings.incomeRecipients[1]='Семья';m.cats[1].name='Аренда';
+ const jan=month(s,'2027-01-01');assert.equal(jan.cats[1].name,'Аренда');assert.equal(incomeRecipients(s)[1],'Семья');
+ const fresh=fixture();assert.equal(incomeRecipients(fresh)[1],'Получатель 2');
+});
+test('existing ledger is not rewritten by template initialization or month rollover',async()=>{
+ const {incomeRecipients,validate}=await import('../finance.js');
+ const legacy=initialState('2026-12-25',true),m=month(legacy,'2026-12-25');
+ m.cats[1].name='Existing category';m.cats[1].spent=12345;m.income.push({id:'existing',source:'Катя',amount:10000,date:'2026-12-25',recurring:true,received:true});
+ const before=structuredClone(legacy);
+ validate(legacy);calculate(legacy,'2026-12-25');incomeRecipients(legacy);
+ assert.deepEqual(legacy,before);
+ assert.deepEqual(incomeRecipients(legacy),['Я','Катя','Прочее']);
+ const next=month(legacy,'2027-01-01');
+ assert.equal(next.cats[1].name,'Existing category');assert.equal(next.cats[1].spent,0);assert.equal(next.income[0].source,'Катя');
+ assert.deepEqual(legacy.months['2026-12'],before.months['2026-12']);
+ assert.equal(legacy.settings.incomeRecipients,undefined);
 });
