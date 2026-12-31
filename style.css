@@ -641,3 +641,9 @@ html[data-theme="dark"]{
 .modal .recipient-delete svg{width:21px;height:21px}
 .modal .recipient-add{width:100%}
 .modal input.recipient-name-field:focus,.modal input.recipient-name-field:focus-visible,.modal input.recipient-name-field.textpad-active{outline:none;box-shadow:none;-webkit-tap-highlight-color:transparent}
+
+/* Income amount and hashtag use one keyboard slot and one thin active border. */
+.modal input.income-amount:focus,.modal input.income-amount:focus-visible,
+.modal input.income-tag:focus,.modal input.income-tag:focus-visible,
+.modal input.income-tag.textpad-active{outline:none;box-shadow:none;-webkit-tap-highlight-color:transparent}
+.modal:has(input.income-amount):not(:has(.detail-text-mode)) input.income-amount{border-color:var(--theme-focus,#7955ca);outline:none;box-shadow:none}
