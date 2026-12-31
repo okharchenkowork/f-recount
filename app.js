@@ -403,13 +403,13 @@ modal.addEventListener('pointerdown',()=>{clearTimeout(textPadPointerTimer);text
 modal.addEventListener('pointerup',()=>{textPadPointerTimer=setTimeout(()=>{textPadPointerActive=false},500)});
 modal.addEventListener('pointercancel',()=>{clearTimeout(textPadPointerTimer);textPadPointerActive=false});
 modal.addEventListener('focusin',e=>{
- if(textPadPointerActive)return;
+ if(textPadPointerActive||e.target.matches('.income-sheet-body #source'))return;
  if(e.target.matches('input[data-textpad]'))showTextPad(e.target);
  else if(e.target.matches('input,select,textarea'))hideTextPad();
 });
 modal.addEventListener('click',e=>{
  clearTimeout(textPadPointerTimer);textPadPointerActive=false;
- if(e.target.closest('[data-text-key],[data-action=close],[data-action=detail-back]'))return;
+ if(e.target.closest('[data-text-key],[data-action=close],[data-action=detail-back],.income-sheet-body #source'))return;
  const field=e.target.closest('input[data-textpad]');
  if(field){placeTextCaret(field,e.clientX);showTextPad(field);return}
  if(e.target.closest('button,select,input:not([data-textpad]),textarea'))hideTextPad(!!modal.querySelector('.detail-keyboard-stage'));
@@ -927,6 +927,7 @@ function showIncome(id=null,toggleOnly=false){
  ${formField('Хэштег','tag',i.tag,'text','class="income-tag"')}
  <label class="inline">Повторять ежемесячно <input type="checkbox" id="recurring" ${i.recurring?'checked':''}></label><label class="inline">Получено полностью <input type="checkbox" id="received" ${i.received?'checked':''}></label>
  ${keypadHtml('income-amount-key')}<div class="button-row">${button('Очистить','income-amount-clear','secondary')}${button('Сохранить','income-save','solid',`data-id="${esc(id||'')}" data-keypad-save-label="Сохранить"`)}${x?button('Удалить','income-delete','danger',`data-id="${esc(id)}"`):''}</div>`);
+ modal.querySelector('.expense-sheet-body')?.classList.add('income-sheet-body');
  const field=modal.querySelector('#amount.income-amount');
  if(field){field.focus({preventScroll:true});renderIncomeKeypad()}
 }

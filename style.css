@@ -647,3 +647,13 @@ html[data-theme="dark"]{
 .modal input.income-tag:focus,.modal input.income-tag:focus-visible,
 .modal input.income-tag.textpad-active{outline:none;box-shadow:none;-webkit-tap-highlight-color:transparent}
 .modal:has(input.income-amount):not(:has(.detail-text-mode)) input.income-amount{border-color:var(--theme-focus,#7955ca);outline:none;box-shadow:none}
+
+/* Income forms scroll vertically only. Native date/select controls and long
+   recipient names must not enlarge the scrollable upper part of the sheet. */
+.income-sheet-body{width:100%;min-width:0;max-width:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior-x:none;touch-action:pan-y}
+.income-sheet-body label{width:100%;max-width:100%;min-width:0;overflow-wrap:anywhere}
+.modal .income-sheet-body input:not([type=checkbox]),.modal .income-sheet-body select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.modal .income-sheet-body input[type=date]{display:block;min-inline-size:0;max-inline-size:100%;overflow:hidden}
+.modal .income-sheet-body input[type=date]::-webkit-date-and-time-value{min-width:0;max-width:100%;text-align:left}
+.modal .income-sheet-body select{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.income-sheet-body .inline input[type=checkbox]{flex:none}
