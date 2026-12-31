@@ -259,3 +259,21 @@ test('name swaps are simultaneous and resetting still starts with one editable r
  assert.deepEqual(recipientNames(reset),['Я','Семья']);
  assert.throws(()=>updateIncomeRecipients(reset,[]));
 });
+
+test('dynamic period accrues the daily norm through today and preserves signed carry',async()=>{
+ const {dynamicPeriod}=await import('../finance.js');
+ const s=fixture(),m=month(s,'2026-12-01'),x=m.cats[0];
+ x.food={daily:20000,people:2,extra:50000,period:3};x.spent=30000;x.details=[];
+ const before=structuredClone(x);
+ assert.deepEqual(dynamicPeriod(x,'2026-12-01'),{end:'2026-12-04',norm:120000,carry:10000,remaining:130000});
+ assert.deepEqual(x,before);assert.equal(budgetFor(x,'2026-12'),1290000);
+ x.spent=50000;assert.equal(dynamicPeriod(x,'2026-12-01').remaining,110000);
+ x.spent=170000;assert.equal(dynamicPeriod(x,'2026-12-01').remaining,-10000);
+ x.spent=30000;assert.equal(dynamicPeriod(x,'2026-12-02').remaining,170000);
+ x.spent=1190000;x.details=[{amount:40000}];
+ assert.deepEqual(dynamicPeriod(x,'2026-12-31'),{end:'2027-01-03',norm:120000,carry:10000,remaining:130000});
+ x.spent=1150000;x.details=[];
+ assert.deepEqual(dynamicPeriod(x,'2028-02-29'),{end:'2028-03-03',norm:120000,carry:10000,remaining:130000});
+ x.food.period=0;assert.equal(dynamicPeriod(x,'2026-12-01'),null);
+ assert.equal(dynamicPeriod({spent:0,details:[]},'2026-12-01'),null);
+});

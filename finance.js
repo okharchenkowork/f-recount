@@ -213,6 +213,22 @@ export function setCategoryPlans(c,monthly,target,key){
  c.target=target;
 }
 export const spentFor=c=>c.spent+c.details.reduce((a,b)=>a+b.amount,0);
+// Show the next N days' daily norm plus the current month's accrued daily
+// allowance through the selected working day, less actual expenses. The
+// horizon can cross a month boundary, but the ledger and monthly plans stay
+// untouched. The one-off monthly extra is not part of the daily pace.
+export function dynamicPeriod(c,date){
+ const end=categoryForecastDate(c,date);
+ if(!end)return null;
+ const day=Number(date.slice(-2)),daily=c.food.daily*c.food.people;
+ const norm=daily*c.food.period,accrued=daily*day,spent=spentFor(c);
+ const carry=accrued-spent,remaining=norm+carry;
+ if(!Number.isInteger(day)||day<1||day>daysInMonth(monthOf(date))||
+    ![daily,norm,accrued,spent,carry,remaining].every(Number.isSafeInteger)||
+    daily<0||spent<0)return null;
+ return {end,norm,carry,remaining};
+}
+
 // Closing a budget records only the outstanding amount in manual expenses.
 // It never overwrites detailed expenses or reduces already recorded spending.
 export function closeCategoryBudget(c,key){

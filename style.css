@@ -680,3 +680,8 @@ html[data-theme="dark"]{
 .modal .income-editor-row>.category-detail-trash{flex:none}
 .modal .income-entry-actions>button{width:100%;min-width:0;white-space:nowrap}
 .modal .income-entry-field:has(.income-amount),.modal .income-entry-field:has(.income-tag){touch-action:manipulation}
+
+/* Dynamic categories: keep the same amount and caption hierarchy as the
+   left side. Reserve the two-line height in comparison mode as well. */
+.category-card .category-period-copy{flex:none;display:flex;flex-direction:column;align-items:flex-end;text-align:right;min-width:0}
+.category-card .category-period-norm{display:block;font-size:12px;margin-top:4px;color:var(--muted);font-weight:400;white-space:nowrap}
