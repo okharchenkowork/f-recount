@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.4.0-beta.12 — 2026-12-31
+
+Appearance, Dynamic Budget Forecast & Income Editor beta.
+
+- Added classic light and dark palettes alongside the original purple gradient, preserving layout and financial color semantics.
+- Added a swipe-confirmed reset of financial data, retaining the Google account, Monobank token, backups and appearance preferences.
+- Refined category editing: manually recorded amounts are read-only for detailed categories, individual details can be removed with confirmation, and remaining amounts are shown without a background panel.
+- Dynamic categories show the available amount for the selected period, including accrued daily savings or overspending, and the baseline period norm below. Folder and group totals still use full monthly plans.
+- Moved recipient management into Global settings below storage names, preserving linked historical income and preventing deletion of recipients in use.
+- Added separate working-date reset, a visible non-current working date on Balance, autofocus and single-border input styling for storage names, and a focused custom numeric keypad for the buffer.
+- Unified income creation and editing in animated full-width sheets: compact aligned fields, shared numeric and text keyboard, no horizontal overflow, preserved keyboard during selection, and per-entry deletion in the editor list.
+- Simplified the category catalogue and metadata forms with top add buttons, back arrows, compact rows, a two-option type selector and an always-visible custom keyboard.
+
+Validation: 58 automated tests; synthetic mobile and desktop browser checks at 320, 390 and 900 px covering financial reset safeguards, themes, recipient management, input geometry, income and category editing, period forecasts and month boundaries. No real financial data or credentials used. Physical iPhone verification remains separate.
+
+Rollback snapshot: [v0.4.0-beta.11](https://github.com/okharchenkowork/f-recount/tree/release/v0.4.0-beta.11).
+
 ## v0.4.0-beta.11 — 2026-12-31
 
 Neutral Starter Template & Balance Refinement beta.
