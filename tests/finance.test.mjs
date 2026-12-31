@@ -228,3 +228,34 @@ test('explicit reset clears financial history and bindings without replacing pre
  }
  const fresh=initialState('2026-12-25');assert.equal(fresh.settings.emptyStarter,undefined);assert.ok(fresh.months['2026-12'].cats.length>0);
 });
+
+test('global recipients include legacy and recorded sources; rename keeps operations and exact totals',async()=>{
+ const {recipientNames,updateIncomeRecipients,recipientInUse}=await import('../finance.js');
+ const s=initialState('2026-12-25',true),dec=month(s,'2026-12-25');
+ dec.income.push({id:'a',source:'Я',amount:12345,date:'2026-12-25',received:true,recurring:true,tag:'Work'},{id:'b',source:'Семья',amount:500,date:'2026-12-25',received:false});
+ const jan=month(s,'2027-01-01'),before=structuredClone(s);
+ assert.deepEqual(recipientNames(s),['Я','Катя','Прочее','Семья']);
+ assert.deepEqual(s,before);assert.equal(recipientInUse(s,'Катя'),false);assert.equal(recipientInUse(s,'Я'),true);
+ const rows=[{original:'Я',name:'Основной'},{original:'Семья',name:'Семья'},{original:null,name:'Получатель 3'}];
+ updateIncomeRecipients(s,rows);
+ assert.deepEqual(recipientNames(s),['Основной','Семья','Получатель 3']);
+ assert.equal(dec.income[0].source,'Основной');assert.equal(jan.income[0].source,'Основной');
+ assert.deepEqual({...dec.income[0],source:'Я'},before.months['2026-12'].income[0]);
+ assert.deepEqual(dec.income[1],before.months['2026-12'].income[1]);
+ assert.equal(calculate(s,'2026-12-25').planned,12845);
+ const after=structuredClone(s);
+ assert.throws(()=>updateIncomeRecipients(s,[{original:'Семья',name:'Семья'}]),/есть поступления/);
+ assert.throws(()=>updateIncomeRecipients(s,[{original:'Основной',name:'Семья'},{original:'Семья',name:'Семья'}]),/повторяться/);
+ assert.deepEqual(s,after);
+});
+test('name swaps are simultaneous and resetting still starts with one editable recipient',async()=>{
+ const {recipientNames,updateIncomeRecipients,resetFinancialData}=await import('../finance.js');
+ const s=fixture(),m=month(s,'2026-12-25');
+ m.income.push({id:'a',source:'Я',amount:100},{id:'b',source:'Получатель 2',amount:200});
+ updateIncomeRecipients(s,[{original:'Я',name:'Получатель 2'},{original:'Получатель 2',name:'Я'}]);
+ assert.deepEqual(m.income.map(x=>[x.id,x.source,x.amount]),[['a','Получатель 2',100],['b','Я',200]]);
+ const reset=resetFinancialData(s);assert.deepEqual(recipientNames(reset),['Получатель 1']);
+ updateIncomeRecipients(reset,[{original:'Получатель 1',name:'Я'},{original:null,name:'Семья'}]);
+ assert.deepEqual(recipientNames(reset),['Я','Семья']);
+ assert.throws(()=>updateIncomeRecipients(reset,[]));
+});

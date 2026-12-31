@@ -33,6 +33,31 @@ export const DEFAULT_INCOME_RECIPIENTS=['Я','Получатель 2','Полу�
 export function incomeRecipients(s){
  return Array.isArray(s.settings.incomeRecipients)?s.settings.incomeRecipients:['Я','Катя','Прочее'];
 }
+// Keep every recorded source available to old and new profiles. Editing this
+// global catalogue never deletes a financial operation.
+const incomeSource=x=>x.source||'Прочее';
+export function recipientNames(s){
+ const names=[...new Set([...incomeRecipients(s),...Object.values(s.months).flatMap(m=>m.income.map(incomeSource))])];
+ return names.length?names:['Получатель 1'];
+}
+export function recipientInUse(s,name){
+ return Object.values(s.months).some(m=>m.income.some(x=>incomeSource(x)===name));
+}
+export function updateIncomeRecipients(s,rows){
+ const existing=recipientNames(s),names=rows.map(r=>String(r.name??'').trim());
+ if(!names.length||names.some(n=>!n))throw Error('Укажите хотя бы одного получателя и заполните названия');
+ if(new Set(names).size!==names.length)throw Error('Названия получателей не должны повторяться');
+ const originals=rows.filter(r=>r.original!=null).map(r=>r.original);
+ if(new Set(originals).size!==originals.length||originals.some(n=>!existing.includes(n)))throw Error('Список получателей изменился. Откройте настройки заново');
+ for(const n of existing)if(!originals.includes(n)&&recipientInUse(s,n))throw Error('У получателя «'+n+'» есть поступления. Сначала измените получателя в этих операциях');
+ const renames=new Map(rows.flatMap((r,i)=>r.original!=null&&r.original!==names[i]?[[r.original,names[i]]]:[]));
+ // One pass on original source names also supports swapping two names without
+ // merging their operations or changing any amount/date/received flag.
+ for(const m of Object.values(s.months))for(const x of m.income){
+  const replacement=renames.get(incomeSource(x));if(replacement!==undefined)x.source=replacement;
+ }
+ s.settings.incomeRecipients=names;return names;
+}
 // The legacy seed is used only for compatibility with pre-existing profiles
 // and the pristine-local-database check. New profiles always use the neutral seed.
 export function initialState(date=localDay(),legacy=false) {

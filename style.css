@@ -632,3 +632,12 @@ html[data-theme="dark"]{
 .buffer-keypad-footer>.keypad{margin-top:10px}
 .modal input.buffer-amount,.modal input.buffer-amount:focus,.modal input.buffer-amount:focus-visible{border-color:var(--theme-focus,#7955ca);outline:none;box-shadow:none;-webkit-tap-highlight-color:transparent}
 @media(max-height:700px){.buffer-keypad-footer>.keypad{gap:5px}.buffer-keypad-footer>.keypad button{padding:6px;min-height:40px}}
+
+/* Global recipient names follow the storage-name editor styling. */
+.recipient-editor-list{display:grid;gap:5px;margin-bottom:10px}
+.recipient-edit-row{display:flex;align-items:flex-end;gap:8px;min-width:0}
+.modal .recipient-edit-row label{flex:1;min-width:0;margin:5px 0}
+.modal .recipient-delete{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;margin-bottom:5px}
+.modal .recipient-delete svg{width:21px;height:21px}
+.modal .recipient-add{width:100%}
+.modal input.recipient-name-field:focus,.modal input.recipient-name-field:focus-visible,.modal input.recipient-name-field.textpad-active{outline:none;box-shadow:none;-webkit-tap-highlight-color:transparent}
