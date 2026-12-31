@@ -416,13 +416,13 @@ modal.addEventListener('pointerdown',e=>{
 modal.addEventListener('pointerup',()=>{textPadPointerTimer=setTimeout(()=>{textPadPointerActive=false},500)});
 modal.addEventListener('pointercancel',()=>{clearTimeout(textPadPointerTimer);textPadPointerActive=false});
 modal.addEventListener('focusin',e=>{
- if(textPadPointerActive||e.target.matches('.income-sheet-body #source,.income-sheet-body input[type=checkbox]'))return;
+ if(textPadPointerActive||e.target.matches('.income-sheet-body #source,.income-sheet-body input[type=checkbox],.category-name-form select'))return;
  if(e.target.matches('input[data-textpad]'))showTextPad(e.target);
  else if(e.target.matches('input,select,textarea'))hideTextPad();
 });
 modal.addEventListener('click',e=>{
  clearTimeout(textPadPointerTimer);textPadPointerActive=false;
- if(e.target.closest('[data-text-key],[data-action=close],[data-action=detail-back],.income-sheet-body #source'))return;
+ if(e.target.closest('[data-text-key],[data-action=close],[data-action=detail-back],.income-sheet-body #source,.category-name-form select,.category-name-form label:has(select),.category-name-form .expense-mode-switch'))return;
  const incomeField=incomeCustomField(e.target);
  if(incomeField){
   // Handle the label and its value as a single tap, without a second
@@ -1139,7 +1139,7 @@ function showCategoryEditor(scroll=0){
 function showCategoryName(id){
  const m=calculate(state).m,x=m.cats.find(x=>x.id===id);
  const dynamic=!!x?.food,mode=x?.expenseMode==='detailed'?'detailed':'general';
- openModal(x?'Изменить категорию':'Новая категория',`${formField('Название','cat-name',x?.name||'')}<label>Тип категории<select id="cat-kind"><option value="ordinary" ${!dynamic?'selected':''}>Обычная</option><option value="dynamic" ${dynamic?'selected':''}>Динамическая</option></select></label><div id="cat-expense-options" ${dynamic?'hidden':''}><label>Учёт расходов</label><div class="category-editor-tabs expense-mode-switch" role="group" aria-label="Учёт расходов"><button data-action="category-expense-mode" data-mode="general" aria-pressed="${mode==='general'}" class="${mode==='general'?'active':''}">Общий</button><button data-action="category-expense-mode" data-mode="detailed" aria-pressed="${mode==='detailed'}" class="${mode==='detailed'?'active':''}">Подробные</button></div><input id="cat-expense-mode" type="hidden" value="${mode}"></div><label>Папка<select id="cat-section">${folderOptions(m,x?.section||'')}</select></label><div class="category-editor-footer">${button('Сохранить','category-name-save','solid',`data-id="${esc(id||'')}"`)}${x?button('Удалить','category-delete','danger',`data-id="${esc(x.id)}"`):''}${button('Назад','category-editor-group','secondary',`data-group="${editorGroup}"`)}</div>`,true);
+ openModal(x?'Изменить категорию':'Новая категория',`<div class="category-name-form"><label class="plan-key-field category-name-field"><span>Название</span><input id="cat-name" type="text" value="${esc(x?.name||'')}" data-textpad inputmode="none"></label><label class="plan-key-field category-name-field"><span>Тип категории</span><select id="cat-kind"><option value="ordinary" ${!dynamic?'selected':''}>Обычная</option><option value="dynamic" ${dynamic?'selected':''}>Динамическая</option></select></label><div id="cat-expense-options" class="plan-key-field category-name-field category-name-expense-field" ${dynamic?'hidden':''}><span>Учёт расходов</span><div class="category-editor-tabs expense-mode-switch" role="group" aria-label="Учёт расходов"><button data-action="category-expense-mode" data-mode="general" aria-pressed="${mode==='general'}" class="${mode==='general'?'active':''}">Общий</button><button data-action="category-expense-mode" data-mode="detailed" aria-pressed="${mode==='detailed'}" class="${mode==='detailed'?'active':''}">Подробные</button></div><input id="cat-expense-mode" type="hidden" value="${mode}"></div><label class="plan-key-field category-name-field"><span>Папка</span><select id="cat-section">${folderOptions(m,x?.section||'')}</select></label></div><div class="category-editor-footer">${button('Сохранить','category-name-save','solid',`data-id="${esc(id||'')}"`)}${x?button('Удалить','category-delete','danger',`data-id="${esc(x.id)}"`):''}${button('Назад','category-editor-group','secondary',`data-group="${editorGroup}"`)}</div>`,true);
 }
 function showCategoryFolder(name=''){
  openModal(name?'Изменить папку':'Новая папка',`${formField('Название','folder-name',name)}<div class="category-editor-footer">${button('Сохранить','category-folder-save','solid',`data-id="${esc(name)}"`)}${name?button('Удалить папку','category-folder-delete','danger',`data-id="${esc(name)}"`):''}${button('Назад','category-editor-group','secondary',`data-group="${editorGroup}"`)}</div>`,true);
