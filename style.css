@@ -500,8 +500,8 @@ html[data-theme="blue"]{
   --lilac:#d6d6d6;
   --green:#22734e;
   --surface:#fafafa;
-  --page-bottom:#adbcd9;
-  --theme-page-image:linear-gradient(180deg,#171b72 0%,#1a2076 5%,#1b2779 10%,#1d2c7d 15%,#203382 20%,#223786 25%,#273e8c 30%,#27428f 35%,#294694 40%,#2c4997 45%,#2d4e97 50%,#2c5198 55%,#31559f 60%,#345aa1 65%,#4569a9 70%,#5777b4 75%,#6785b9 80%,#7b93c2 85%,#8aa1ca 90%,#9cb0d3 95%,#adbcd9 100%);
+  --page-bottom:#acbbd8;
+  --theme-page-image:linear-gradient(180deg,#2d4f97 0%,#2c5097 2.5%,#2d529a 5%,#30549e 7.5%,#32569f 10%,#3458a0 12.5%,#395ea2 15%,#4165a7 17.5%,#4a6cac 20%,#5373b1 22.5%,#5a7ab5 25%,#6381b7 27.5%,#6b88ba 30%,#768fbf 32.5%,#7f96c3 35%,#869dc8 37.5%,#8ea5cb 40%,#97acd0 42.5%,#a0b3d4 45%,#a8b9d7 47.5%,#acbbd8 49%,#acbbd8 100%);
   color-scheme:light;
   --theme-on-page:#ffffff;
   --theme-on-action:#ffffff;

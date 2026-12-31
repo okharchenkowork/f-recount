@@ -9,7 +9,7 @@ const persist=(k,v)=>localStorage.setItem(key(k),JSON.stringify(v));
 // Theme is a local preference, not a mutation of the financial database.
 const APPEARANCE_THEMES={
  purple:{label:'Стандартная фиолетовая',top:'#1b1b42',bottom:'#ebe4f6',browser:'#1d1d45'},
- blue:{label:'Стандартная синяя',top:'#171b72',bottom:'#adbcd9',browser:'#171b72'},
+ blue:{label:'Стандартная синяя',top:'#2d4f97',bottom:'#acbbd8',browser:'#2d4f97'},
  light:{label:'Классическая светлая',top:'#f2f2f5',bottom:'#f2f2f5',browser:'#f2f2f5'},
  dark:{label:'Классическая тёмная',top:'#313338',bottom:'#313338',browser:'#313338'}
 };
