@@ -202,3 +202,29 @@ test('deleting an allocated detail preserves remaining allocation and later undo
  removeCategoryDetail(m,x.id,x.details[0].id);assert.equal(m.allocations.length,0);
  assert.equal(calculate(s,'2026-12-25').difference,-50000);
 });
+
+test('explicit reset clears financial history and bindings without replacing presentation choices or mutating the old ledger',async()=>{
+ const {resetFinancialData,incomeRecipients,categoryFolders,validate}=await import('../finance.js');
+ const s=initialState('2026-12-25',true),m=month(s,'2026-12-25');
+ s.settings.primary='EUR';s.settings.secondary='USD';s.settings.showCents=true;s.settings.workingDate='2026-12-25';
+ s.storages[0].bankId='old-card';s.storages[1].bankIds=['card','jar'];s.storages[2].name='Кошелёк';
+ m.balances.black=90000;m.income.push({id:'i',amount:50000,date:'2026-12-25',received:true,recurring:true});
+ m.cats[0].spent=1000;m.cats[0].details=[{id:'d',amount:100}];m.categoryFolders=[{group:0,name:'Test'}];m.categoryRootOrder={0:['c:food']};m.allocations=[{id:'a',entries:[]}];
+ s.buffer={amount:10000,separate:true};s.savings=[{currency:'USD',entries:[{amount:2000}]}];
+ s.rates={date:'2026-12-25',values:{UAH:1,USD:40,EUR:42}};s.lastRefresh='2026-12-25T12:00:00Z';
+ month(s,'2027-01-01');const old=structuredClone(s);
+ const next=resetFinancialData(s);
+ assert.deepEqual(s,old);assert.equal(validate(next),next);
+ assert.deepEqual(Object.keys(next.months),['2026-12']);
+ assert.deepEqual(next.storages.map(x=>x.name),['Место 1','Место 2','Место 3']);
+ assert.ok(next.storages.every(x=>x.bankId===null&&!x.bankIds));
+ assert.deepEqual(incomeRecipients(next),['Получатель 1']);
+ assert.deepEqual(next.buffer,{amount:0,separate:false});assert.deepEqual(next.savings,[]);
+ assert.equal(next.lastRefresh,null);assert.deepEqual(next.rates,s.rates);
+ assert.equal(next.settings.primary,'EUR');assert.equal(next.settings.showCents,true);
+ for(const date of ['2026-12-25','2027-01-01','2026-11-01']){
+  const c=calculate(next,date);assert.equal(c.fact,0);assert.equal(c.expected,0);assert.equal(c.difference,0);
+  assert.deepEqual(c.m.income,[]);assert.deepEqual(c.m.cats,[]);assert.deepEqual(c.m.allocations,[]);assert.deepEqual(categoryFolders(c.m,0),[]);
+ }
+ const fresh=initialState('2026-12-25');assert.equal(fresh.settings.emptyStarter,undefined);assert.ok(fresh.months['2026-12'].cats.length>0);
+});

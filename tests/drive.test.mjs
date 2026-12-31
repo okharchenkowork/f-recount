@@ -82,3 +82,14 @@ test('new recipient labels sync; untouched older templates remain clean and cust
  assert.equal(hasLocalEdits(s),true);
  assert.deepEqual(makeSnapshot(s,[],'recipient-test').state.settings.incomeRecipients,['Я','Семья','Получатель 3']);
 });
+
+test('reset is an intentional ledger revision and round-trips as an empty template',async()=>{
+ const {resetFinancialData,month,incomeRecipients}=await import('../finance.js');
+ const s=state(),reset=resetFinancialData(s);
+ assert.equal(hasLocalEdits(reset),true);
+ const snapshot=makeSnapshot(reset,['previous-revision'],'reset-revision');
+ const restored=parseSnapshot(JSON.parse(JSON.stringify(snapshot)),'reset-revision').state;
+ assert.deepEqual(incomeRecipients(restored),['Получатель 1']);
+ assert.deepEqual(month(restored,'2026-11-01').cats,[]);
+ assert.deepEqual(snapshot.parents,['previous-revision']);
+});

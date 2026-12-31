@@ -594,10 +594,24 @@ html[data-theme="dark"]{
 }
 
 /* Pencil editor: plain balance line and independent confirmed deletion controls. */
-.category-full-remaining{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px;padding:0 2px;font-size:14px}
+.category-full-remaining{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;padding:0 14px;color:var(--ink)}
+.category-full-remaining span{font-size:13px;font-weight:650}
+.category-full-remaining strong{font-size:21px;line-height:1.25;overflow-wrap:anywhere;text-align:right;font-variant-numeric:tabular-nums}
 .category-manual-locked{cursor:default}
 .category-manual-locked strong{color:var(--muted)}
 .modal .category-full-detail>span{flex:1;min-width:0;overflow-wrap:anywhere}
 .modal .category-full-detail>b{white-space:nowrap}
 .modal .category-detail-trash{flex:none;display:grid;place-items:center;width:36px;min-height:36px;padding:0;border-radius:10px}
 .modal .category-detail-trash svg{width:20px;height:20px}
+
+/* Intentional reset: warning and draggable confirmation, isolated from ordinary actions. */
+.reset-menu-row,.reset-menu-row span:last-child,.reset-warning{color:var(--theme-danger-text,#a43a59)}
+.reset-menu-row{font-weight:650}
+.reset-warning{font-size:18px;font-weight:750;margin:8px 0}
+.reset-swipe{position:relative;display:flex;align-items:center;justify-content:center;height:56px;margin:16px 0 10px;border-radius:28px;background:var(--theme-danger-bg,#f8e5eb);color:var(--theme-danger-text,#a43a59);touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+.reset-swipe-caption{font-size:13px;font-weight:650;text-align:center;padding:0 50px;pointer-events:none}
+.reset-swipe-handle{position:absolute;left:4px;top:4px;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--theme-danger-text,#a43a59);color:var(--theme-danger-bg,#f8e5eb);transform:translateX(var(--reset-slide,0px));transition:transform .2s ease;touch-action:none;cursor:grab}
+.reset-swipe.dragging .reset-swipe-handle{transition:none;cursor:grabbing}
+.reset-swipe-handle svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.reset-swipe:focus-visible{outline:3px solid var(--theme-focus-outline,#9e7bed);outline-offset:2px}
+.modal .reset-cancel,.modal .reset-export{width:100%}

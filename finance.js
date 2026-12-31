@@ -49,9 +49,20 @@ export function initialState(date=localDay(),legacy=false) {
  state.months[monthOf(date)]={balances:{black:0,white:0,cash:0},income:[],cats,allocations:[]};return state;
 }
 export const dayOf=s=>s.settings.workingDate||localDay();
+// Explicit reset is a new ledger revision, not a new account. Keep display
+// preferences and rates, and never copy the example categories back in.
+const emptyMonth=storages=>({balances:Object.fromEntries(storages.map(x=>[x.id,0])),income:[],cats:[],allocations:[]});
+export function resetFinancialData(s,date=dayOf(s)){
+ validate(s);
+ const storages=s.storages.map((x,i)=>({id:x.id,name:'Место '+(i+1),bankId:null}));
+ return {schema:SCHEMA,settings:{...structuredClone(s.settings),incomeRecipients:['Получатель 1'],emptyStarter:true},
+  storages,buffer:{amount:0,separate:false},savings:[],months:{[monthOf(date)]:emptyMonth(storages)},
+  rates:structuredClone(s.rates),lastRefresh:null,created:date};
+}
+
 export function month(s,date=dayOf(s)){
  const key=monthOf(date);if(s.months[key])return s.months[key];
- const previous=Object.keys(s.months).sort().filter(k=>k<key).at(-1);const source=previous?s.months[previous]:initialState(date,!Array.isArray(s.settings.incomeRecipients)).months[key];
+ const previous=Object.keys(s.months).sort().filter(k=>k<key).at(-1);const source=previous?s.months[previous]:s.settings.emptyStarter===true?emptyMonth(s.storages):initialState(date,!Array.isArray(s.settings.incomeRecipients)).months[key];
  // Recurring income and category plans carry; expenses, received flags and working balances reset.
  s.months[key]={balances:Object.fromEntries(s.storages.map(x=>[x.id,0])),income:source.income.filter(x=>x.recurring).map(x=>({...x,id:uid(),date:`${key}-${String(Math.min(Number(x.date.slice(-2)),daysInMonth(key))).padStart(2,'0')}`,received:false})),cats:source.cats.map(x=>({...structuredClone(x),spent:0,details:[]})),...(Array.isArray(source.categoryFolders)?{categoryFolders:structuredClone(source.categoryFolders)}:{}),...(source.categoryRootOrder?{categoryRootOrder:structuredClone(source.categoryRootOrder)}:{}),allocations:[]};return s.months[key];
 }
