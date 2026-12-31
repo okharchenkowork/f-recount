@@ -698,3 +698,11 @@ html[data-theme="dark"]{
 .modal .category-name-expense-field{padding-block:7px}
 .modal .category-name-expense-field .expense-mode-switch{flex:0 1 auto;min-width:0;max-width:75%;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);padding:3px;gap:3px;margin:0}
 .modal .category-name-expense-field .expense-mode-switch button{font-size:clamp(11px,3.4vw,13px);min-height:30px;padding:5px 6px;white-space:nowrap}
+
+/* Catalogue navigation: a plain back arrow and a compact pair of add actions. */
+.modal .category-editor-header{display:flex;align-items:center;gap:8px;margin:0 0 14px;min-width:0}
+.modal .category-editor-header h2{margin:0;min-width:0;overflow-wrap:anywhere}
+.modal .category-editor-header .category-editor-back{flex:0 0 30px;min-height:36px}
+.modal .category-editor-add-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.modal .category-editor-add-actions .category-editor-add{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:42px;padding:7px 8px;font-size:14px;font-weight:650;border-radius:13px;margin:0;white-space:nowrap}
+.modal .category-editor-add svg{width:19px;height:19px;flex:none;stroke-width:2}

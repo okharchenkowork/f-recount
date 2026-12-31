@@ -1148,9 +1148,14 @@ function showCategoryEditor(scroll=0){
   return `<div class="category-editor-row editor-folder" data-editor-item="${esc('f:'+name)}">${editorGrip(name)}<button class="category-editor-name" data-action="category-editor-folder-open" data-id="${esc(name)}">${label}${ico('chevron')}</button></div>`;
  };
  const rows=inside?cats.filter(x=>x.section===editorFolder).map(x=>categoryRow(x)).join(''):categoryRootItems(m,editorGroup).map(id=>id.startsWith('f:')?folderRow(id.slice(2)):categoryRow(cats.find(x=>x.id===id.slice(2)))).join('');
- const breadcrumb=inside?`<button class="editor-breadcrumb" data-action="category-editor-folder-back">${ico('chevron')}<span>Все категории и папки</span></button><h3 class="editor-folder-title">${esc(editorFolder)}</h3>`:'';
- const footer=edit?button('+ Добавить категорию','category-name')+button('+ Добавить папку','category-folder-edit','secondary'):'';
- openModal(GROUPS[editorGroup],`${tabs}${breadcrumb}<div class="category-editor-list" ${edit?'':'data-editor-kind="level"'}>${rows||'<div class="empty">Список пуст.</div>'}</div><div class="category-editor-footer">${footer}${button('Назад',inside?'category-editor-folder-back':'close','secondary')}</div>`,true);
+ const folderTitle=inside?`<h3 class="editor-folder-title">${esc(editorFolder)}</h3>`:'';
+ const addActions=edit?`<div class="category-editor-add-actions">${button(ico('plus')+'<span>Категория</span>','category-name','secondary category-editor-add','aria-label="Добавить категорию"')}${button(ico('plus')+'<span>Папка</span>','category-folder-edit','secondary category-editor-add','aria-label="Добавить папку"')}</div>`:'';
+ openModal(GROUPS[editorGroup],`${tabs}${addActions}${folderTitle}<div class="category-editor-list" ${edit?'':'data-editor-kind="level"'}>${rows||'<div class="empty">Список пуст.</div>'}</div>`,true);
+ // Match the simple purple back arrow used in detailed expenses. Its
+ // destination follows the current level: folder -> root, root -> categories.
+ const header=document.createElement('div');header.className='category-editor-header';
+ header.innerHTML=button('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>',inside?'category-editor-folder-back':'close','detail-dialog-back category-editor-back','aria-label="Назад"');
+ modal.querySelector('.close')?.remove();header.append(modal.querySelector('#modal-title'));modal.prepend(header);
  modal.scrollTop=scroll;
 }
 function showCategoryName(id){
