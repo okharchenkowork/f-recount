@@ -624,3 +624,11 @@ html[data-theme="dark"]{
 /* Working date is an inline status, with the existing date/time typography. */
 .working-date-indicator{color:var(--theme-danger-text,#ffb4bf);white-space:nowrap}
 .modal .date-today{width:100%;margin-top:8px}
+
+/* Buffer uses the same numeric keypad, with a single thin active border. */
+#overlay .modal:has(.buffer-keypad-footer){display:flex;flex-direction:column;overflow:hidden}
+.buffer-editor-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+.buffer-keypad-footer{flex:0 0 auto}
+.buffer-keypad-footer>.keypad{margin-top:10px}
+.modal input.buffer-amount,.modal input.buffer-amount:focus,.modal input.buffer-amount:focus-visible{border-color:var(--theme-focus,#7955ca);outline:none;box-shadow:none;-webkit-tap-highlight-color:transparent}
+@media(max-height:700px){.buffer-keypad-footer>.keypad{gap:5px}.buffer-keypad-footer>.keypad button{padding:6px;min-height:40px}}
