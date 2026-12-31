@@ -706,3 +706,8 @@ html[data-theme="dark"]{
 .modal .category-editor-add-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}
 .modal .category-editor-add-actions .category-editor-add{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:42px;padding:7px 8px;font-size:14px;font-weight:650;border-radius:13px;margin:0;white-space:nowrap}
 .modal .category-editor-add svg{width:19px;height:19px;flex:none;stroke-width:2}
+
+/* Category type is a two-option segment, matching expense accounting.
+   The longer Russian label stays readable on narrow phones. */
+.modal .category-name-type-field .category-type-switch{grid-template-columns:minmax(0,1fr) minmax(0,1.62fr);max-width:100%}
+.modal .category-name-type-field .category-type-switch button{font-size:clamp(10px,3.05vw,13px);padding-inline:4px}
