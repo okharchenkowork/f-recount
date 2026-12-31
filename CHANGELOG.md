@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.0-beta.11 — 2026-12-31
+
+Neutral Starter Template & Balance Refinement beta.
+
+- New profiles start with three editable income recipients, an empty operations list, and neutral necessary-expense categories grouped into household subscriptions, care and hygiene, and other essentials. Products start unconfigured; two miscellaneous categories support detailed expenses. Existing databases and their historical settings are preserved.
+- Removed the right chevron from the difference badge on Balance and Categories, retaining its semantic colors and existing action.
+- Preserved clean-device sync behavior for both new and legacy templates.
+
+Validation: 51 automated tests and synthetic mobile (390 px) and desktop (900 px) browser checks, including recipient editing, existing ledger compatibility and both difference badges. No actual financial data or credentials used.
+
+Rollback snapshot: [v0.4.0-beta.10](https://github.com/okharchenkowork/f-recount/releases/tag/v0.4.0-beta.10).
+
 ## v0.4.0-beta.10 — 2026-12-31
 
 Category Editor & Expense Entry beta.
