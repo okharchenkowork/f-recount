@@ -594,6 +594,7 @@ html[data-theme="dark"]{
 
 /* Pencil editor: plain balance line and independent confirmed deletion controls. */
 .category-full-remaining{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;padding:0 14px;color:var(--ink)}
+.category-edit-fields>.category-full-remaining{margin:0}
 .category-full-remaining span{font-size:13px;font-weight:650}
 .category-full-remaining strong{font-size:21px;line-height:1.25;overflow-wrap:anywhere;text-align:right;font-variant-numeric:tabular-nums}
 .category-manual-locked{cursor:default}

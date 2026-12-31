@@ -785,16 +785,16 @@ let categoryEditPad=null;
 function createCategoryEditPad(c,x,mode,fields){
  categoryEditPad={id:x.id,key:c.key,mode,fields,active:fields[0][0],values:Object.fromEntries(fields.map(([k,label,value,integer])=>[k,integer?String(value):valueInput(value)]))};
 }
-function categoryEditFields(extra=''){
+function categoryEditFields(extra='',beforeManual=''){
  const pad=categoryEditPad;
  const field=(k,label,compact=false)=>`<button class="plan-key-field${compact?' dynamic-rate-value':''}" data-action="category-edit-select" data-field="${k}" aria-label="${esc(label)}" aria-pressed="false">${compact?'':`<span>${esc(label)}</span>`}<strong></strong></button>`;
  const rows=pad.fields.map(([k,label])=>{
   if(pad.dynamic&&k==='people')return '';
   if(pad.dynamic&&k==='daily')return `<div class="dynamic-rate-line"><span>В день на человека</span>${field(k,label,true)}<span class="dynamic-times">×</span>${field('people','Количество человек',true)}</div>`;
-  return field(k,label)
+  return (k==='spent'?beforeManual:'')+field(k,label)
  });
  const locked=pad.manualLocked?'<div class="plan-key-field category-manual-locked" aria-disabled="true"><span>Потрачено без детализации</span><strong>—</strong></div>':'';
- return `<div class="plan-key-fields category-edit-fields">${locked}${rows.join('')}${extra}</div>`;
+ return `<div class="plan-key-fields category-edit-fields">${rows.join('')}${locked?beforeManual+locked:''}${extra}</div>`;
 }
 function renderCategoryEditPad(){
  const pad=categoryEditPad;if(!pad)return;
@@ -857,11 +857,12 @@ function fullCategoryDetailRows(x){
 function showCategory(id){
  const c=calculate(state),x=c.m.cats.find(x=>x.id===id);if(!x)return;
  const locked=!x.food&&x.expenseMode==='detailed';
- const fields=x.food?[['spent','Всего потрачено',spentFor(x)],['daily','В день на человека',x.food.daily],['people','Количество человек',x.food.people,true],['extra','Дополнительно к месяцу',x.food.extra],['period','Период прогноза, дней',x.food.period,true]]:[...(locked?[]:[['spent','Потрачено без детализации',x.spent]]),['budget','План на месяц',x.budget],['target','Общий план',x.target??0]];
+ const fields=x.food?[['spent','Всего потрачено',spentFor(x)],['daily','В день на человека',x.food.daily],['people','Количество человек',x.food.people,true],['extra','Дополнительно к месяцу',x.food.extra],['period','Период прогноза, дней',x.food.period,true]]:[['budget','План на месяц',x.budget],['target','Общий план',x.target??0],...(locked?[]:[['spent','Потрачено без детализации',x.spent]])];
  createCategoryEditPad(c,x,'full',fields);
  categoryEditPad.dynamic=!!x.food;categoryEditPad.manualLocked=locked;
- const footer=x.food?`<div class="dynamic-plan-summary" id="dynamic-plan-summary"><span>План месяца</span><div class="dynamic-plan-line"><small></small><strong></strong></div></div>`:`<div class="category-full-remaining"><span>Осталось</span><strong id="category-full-remaining"></strong></div><div class="summary-box"><p><span>Детализировано</span><b id="category-full-detailed-total"></b></p></div><div class="category-full-details">${fullCategoryDetailRows(x)}</div>`;
- openExpenseModal(x.name,`${categoryEditFields()}${footer}${categoryEditKeys('category-save',id)}`);
+ const remaining=x.food?'':'<div class="category-full-remaining"><span>Осталось</span><strong id="category-full-remaining"></strong></div>';
+ const footer=x.food?`<div class="dynamic-plan-summary" id="dynamic-plan-summary"><span>План месяца</span><div class="dynamic-plan-line"><small></small><strong></strong></div></div>`:`<div class="summary-box"><p><span>Детализировано</span><b id="category-full-detailed-total"></b></p></div><div class="category-full-details">${fullCategoryDetailRows(x)}</div>`;
+ openExpenseModal(x.name,`${categoryEditFields('',remaining)}${footer}${categoryEditKeys('category-save',id)}`);
  renderCategoryEditPad();
 }
 function deleteFullCategoryDetail(id,entry){
