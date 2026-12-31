@@ -620,3 +620,7 @@ html[data-theme="dark"]{
 .modal input.storage-name-field:focus,
 .modal input.storage-name-field:focus-visible,
 .modal input.storage-name-field.textpad-active{outline:none;box-shadow:none;-webkit-tap-highlight-color:transparent}
+
+/* Working date is an inline status, with the existing date/time typography. */
+.working-date-indicator{color:var(--theme-danger-text,#ffb4bf);white-space:nowrap}
+.modal .date-today{width:100%;margin-top:8px}
