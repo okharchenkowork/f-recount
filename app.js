@@ -948,7 +948,15 @@ function saveGlobalCurrency(kind){
  if(value===state.settings[other]&&!confirm('Поменять основную и дополнительную валюты местами?'))return;
  if(change(()=>{const previous=state.settings[kind];if(value===state.settings[other])state.settings[other]=previous;state.settings[kind]=value})){closeModal();updateRates()}
 }
-function showStorages(){openModal('Три хранилища',`${state.storages.map((s,i)=>formField('Хранилище '+(i+1),'store-'+i,s.name)).join('')}${button('Сохранить','storage-names-save')}`)}
+function showStorages(){
+ openModal('Три хранилища',`${state.storages.map((s,i)=>formField('Хранилище '+(i+1),'store-'+i,s.name,'text','class="storage-name-field"')).join('')}${button('Сохранить','storage-names-save')}`);
+ const first=modal.querySelector('#store-0');
+ if(first){
+  // Use the already prepared readonly/inputmode=none field on touch devices.
+  // Open the custom keyboard even when the embedded browser defers focus.
+  first.focus({preventScroll:true});showTextPad(first);setTextSelection(first,first.value.length);
+ }
+}
 function showBuffer(){openModal('Буфер',`${amountField('Размер буфера','buffer',state.buffer.amount)}<label class="inline">Буфер физически отложен <input type="checkbox" id="separate" ${state.buffer.separate?'checked':''}></label><p class="small-note">Если снят, сумма уже находится в трёх рабочих хранилищах. При возврате измените реальные остатки, чтобы деньги не были учтены дважды.</p>${button('Сохранить','buffer-save')}`)}
 let keypadValue='',keypadId='';
 function keypadHtml(action){

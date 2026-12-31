@@ -615,3 +615,8 @@ html[data-theme="dark"]{
 .reset-swipe-handle svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
 .reset-swipe:focus-visible{outline:3px solid var(--theme-focus-outline,#9e7bed);outline-offset:2px}
 .modal .reset-cancel,.modal .reset-export{width:100%}
+
+/* Storage names have one active-field border; no browser focus ring or halo. */
+.modal input.storage-name-field:focus,
+.modal input.storage-name-field:focus-visible,
+.modal input.storage-name-field.textpad-active{outline:none;box-shadow:none;-webkit-tap-highlight-color:transparent}
