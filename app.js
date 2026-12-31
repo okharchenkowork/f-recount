@@ -986,7 +986,11 @@ function showIncome(id=null,toggleOnly=false){
  ${incomeEntryField('Хэштег','tag',i.tag,'text','class="income-tag"')}
  <label class="inline">Повторять ежемесячно <input type="checkbox" id="recurring" ${i.recurring?'checked':''}></label>
  ${keypadHtml('income-amount-key')}<div class="button-row income-entry-actions">${button('Сохранить','income-save','solid',`data-id="${esc(id||'')}" data-keypad-save-label="Сохранить"`)}</div>`);
- modal.querySelector('.expense-sheet-body')?.classList.add('income-sheet-body');
+ const body=modal.querySelector('.expense-sheet-body');
+ body.classList.add('income-sheet-body');
+ const header=document.createElement('div');header.className='detail-dialog-header';
+ header.innerHTML=button('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>','income-editor','detail-dialog-back','aria-label="Назад"');
+ modal.querySelector('.close')?.remove();header.append(modal.querySelector('#modal-title'));body.prepend(header);
  const field=modal.querySelector('#amount.income-amount');
  if(field){field.focus({preventScroll:true});renderIncomeKeypad()}
 }
