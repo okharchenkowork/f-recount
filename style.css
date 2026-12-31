@@ -110,8 +110,11 @@
 .nav-item.active{z-index:1}
 
 /* Plan comparison changes only the figures and tone, not card geometry. */
-.category-card .category-amount.plan-covered{color:var(--theme-green-text,#22734e)}
-.category-card .category-amount.plan-shortfall{color:var(--theme-plan-negative,#b65c16)}
+.category-card .category-amount.plan-covered,.category-plan-summary .plan-covered{color:var(--theme-green-text,#22734e)}
+.category-card .category-amount.plan-shortfall,.category-plan-summary .plan-shortfall{color:var(--theme-plan-negative,#b65c16)}
+.category-plan-summary{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 16px 12px;color:var(--ink);font-size:clamp(12px,3.7vw,15px);font-weight:650;font-variant-numeric:tabular-nums;min-width:0}
+.category-plan-summary>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.category-plan-summary>strong{flex:none;white-space:nowrap;font-weight:720}
 .plan-mode-button.plan-mode-active{background:var(--theme-plan-active-bg,#7652b5);color:var(--theme-on-action,white)}
 
 .category-card .category-copy small,.category-card .category-amount{display:grid}
