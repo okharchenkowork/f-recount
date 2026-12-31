@@ -39,12 +39,41 @@ function change(fn){try{fn();saveLocal();render();return true}catch(e){notice(e.
 // viewport (iOS/Telegram), or resize the entire webview (Android). Keep the page
 // behind the dialog stationary and size the dialog to the actual visible rectangle.
 const root=document.documentElement;
+// Phones use their native portrait viewport. Desktop keeps the whole app,
+// including fixed sheets, within the same phone-shaped frame.
+const mobileLayout=['ios','android'].includes(tg?.platform)||
+ navigator.userAgentData?.mobile===true||/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||
+ (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+root.dataset.appLayout=mobileLayout?'mobile':'desktop';
+const orientationNotice=$('#orientation-notice')||Object.assign(document.body.appendChild(document.createElement('div')),{id:'orientation-notice',role:'status',innerHTML:'<div class="orientation-phone" aria-hidden="true"></div><strong>Поверните устройство вертикально</strong><span>Приложение работает в портретном режиме.</span>'});
+const landscapeViewport=matchMedia('(orientation: landscape)');
+function updatePortraitLayout(){
+ // A native keyboard can shrink the viewport without rotating the phone.
+ // Prefer the physical orientation when the browser exposes it.
+ const angle=window.orientation,physical=window.screen.orientation?.type;
+ const landscape=typeof angle==='number'?Math.abs(angle)%180===90:
+  /^(portrait|landscape)/.test(physical||'')?physical.startsWith('landscape'):landscapeViewport.matches;
+ const blocked=mobileLayout&&landscape;
+ root.classList.toggle('portrait-blocked',blocked);
+ orientationNotice.hidden=!blocked;
+}
+updatePortraitLayout();
+window.addEventListener('resize',updatePortraitLayout,{passive:true});
+window.addEventListener('orientationchange',updatePortraitLayout,{passive:true});
+window.screen.orientation?.addEventListener?.('change',updatePortraitLayout);
+landscapeViewport.addEventListener?.('change',updatePortraitLayout);
+// No shortcut or keypad input should reach the hidden interface.
+document.addEventListener('keydown',e=>{if(root.classList.contains('portrait-blocked')){e.preventDefault();e.stopImmediatePropagation()}},true);
 let modalPage=null,modalViewportFrame=0;
 function visibleRect(){
  const vv=window.visualViewport;
  const height=vv?.height||window.innerHeight;
  const width=vv?.width||window.innerWidth;
- return {height,width,top:vv?.offsetTop||0,left:vv?.offsetLeft||0};
+ const top=vv?.offsetTop||0,left=vv?.offsetLeft||0;
+ if(mobileLayout)return {height,width,top,left};
+ const frame=document.body.getBoundingClientRect();
+ const frameLeft=Math.max(frame.left,left),frameRight=Math.min(frame.right,left+width);
+ return {height,width:Math.max(0,frameRight-frameLeft),top,left:frameLeft};
 }
 function textFocus(){
  const el=document.activeElement;
