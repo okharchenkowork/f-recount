@@ -26,7 +26,9 @@
 .operations-card .section-head{margin:0 0 8px}
 .operations-card .section-head h2{font-size:22px;letter-spacing:normal}
 .operations-card .op{background:transparent;border-radius:0;border-top:1px solid var(--theme-divider,#eae4f1);margin:0;padding:10px 0;box-shadow:none}
-.operations-card .op .check{flex:none}
+/* Receipt indicators keep their 24px footprint with a single clean outline. */
+.operations-card .op .check{flex:none;background:transparent;border:1.5px solid currentColor}
+.operations-card .op .check.pending{font-size:0}
 .operations-card .op .who b,.operations-card .op .who small{overflow-wrap:anywhere}
 .operations-card .empty{background:transparent;padding:14px 0}
 
