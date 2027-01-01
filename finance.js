@@ -286,5 +286,54 @@ export function removeCategoryDetail(m,categoryId,entryId){
 }
 export function undoAllocation(s,date=dayOf(s)){const m=month(s,date),a=m.allocations.pop();if(!a)return false;for(const c of m.cats)c.details=c.details.filter(x=>x.allocationId!==a.id);return true}
 export function moneyIn(value,from,to,rates){if(from===to)return value/100;const a=rates.values[from],b=rates.values[to];return a>0&&b>0?value/100*a/b:null;}
-export function savingsTotal(s,code){let sum=0;for(const block of s.savings){const n=moneyIn(block.entries.reduce((a,x)=>a+x.amount,0),block.currency,code,s.rates);if(n===null)return null;sum+=n}return sum;}
+// Savings entries retain their original block and entry identities. Grouping is
+// a presentation only, including legacy currencies and duplicate blocks.
+export function savingsCurrencies(s){
+ return [...new Set([s.settings.primary,s.settings.secondary].filter(c=>typeof c==='string'&&/^[A-Z]{3}$/.test(c)))];
+}
+export function savingsGroups(s,{name='',currency='',order='added'}={}){
+ const groups=new Map();
+ for(const block of s.savings){
+  if(!block.entries.length)continue;
+  const group=groups.get(block.currency)||{currency:block.currency,total:0,entries:[]};
+  for(const entry of block.entries){group.total+=entry.amount;group.entries.push({blockId:block.id,entry})}
+  groups.set(block.currency,group);
+ }
+ const codes=[...new Set([...savingsCurrencies(s),...groups.keys()])];
+ return codes.filter(code=>groups.has(code)&&(!currency||code===currency)).map(code=>{
+  const group=groups.get(code);
+  const entries=group.entries.filter(({entry})=>!name||entry.name===name);
+  if(order==='name'||order==='name-desc')entries.sort((a,b)=>(order==='name-desc'?-1:1)*String(a.entry.name).localeCompare(String(b.entry.name),'ru'));
+  return {...group,entries};
+ }).filter(g=>g.entries.length);
+}
+function savingTarget(s,blockId,entryId){
+ const block=s.savings.find(b=>b.id===blockId),entry=block?.entries.find(e=>e.id===entryId);
+ if(!block||!entry)throw Error('Накопление не найдено. Откройте список заново.');
+ return {block,entry};
+}
+export function saveSavingEntry(s,{blockId='',entryId='',name,currency,amount}){
+ name=String(name??'').trim();
+ if(!name)throw Error('Укажите название');
+ if(!Number.isSafeInteger(amount)||amount<0||amount>1e13)throw Error('Некорректная сумма');
+ const existing=entryId?savingTarget(s,blockId,entryId):null;
+ if(!savingsCurrencies(s).includes(currency)&&!(existing&&currency===existing.block.currency))throw Error('Выберите основную или дополнительную валюту');
+ // Keep the original block when the currency is unchanged. Moving preserves
+ // the entry ID and any extra metadata; no amount is silently converted.
+ const same=!!existing&&existing.block.currency===currency;
+ let destination=same?existing.block:s.savings.find(b=>b.currency===currency);
+ if(!destination)destination={id:uid(),currency,entries:[]};
+ const value=existing?.entry||{id:uid()};
+ if(existing&&!same&&destination.entries.some(e=>e.id===value.id))throw Error('Запись с таким идентификатором уже существует в выбранной валюте');
+ if(!s.savings.includes(destination))s.savings.push(destination);
+ if(existing&&!same)existing.block.entries.splice(existing.block.entries.indexOf(value),1);
+ Object.assign(value,{name,amount});
+ if(!existing||!same)destination.entries.push(value);
+ return {blockId:destination.id,entryId:value.id};
+}
+export function deleteSavingEntry(s,blockId,entryId){
+ const {block,entry}=savingTarget(s,blockId,entryId);
+ block.entries.splice(block.entries.indexOf(entry),1);
+}
+export function savingsTotal(s,code){let sum=0;for(const block of s.savings){const subtotal=block.entries.reduce((a,x)=>a+x.amount,0);if(subtotal===0)continue;const n=moneyIn(subtotal,block.currency,code,s.rates);if(n===null)return null;sum+=n}return sum;}
 export function validate(s){if(!s||s.schema!==SCHEMA||!s.settings||!s.buffer||!Array.isArray(s.storages)||s.storages.length!==3||!s.months||!Array.isArray(s.savings)||!s.rates?.values)throw Error('Неподдерживаемый формат базы');if(!Object.keys(s.months).length)throw Error('Пустая база');return s}
