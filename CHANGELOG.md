@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.1.0 — 2027-01-01
+
+Stable release of the current F.Recount interface and accounting functionality.
+
+- Added manual monthly accounting reset, preserving plans and category structure, balances, savings, connections and previous months. Detailed expense entries are removed and income receipt marks are cleared only for the selected month; there is no automatic reset at month boundaries.
+- Standardized connection status labels and added swipe-to-confirm protection for restoring dated backups.
+- Centered the app in a phone-shaped portrait frame on desktop; mobile landscape displays a rotation notice.
+- Reworked savings: header controls for adding, linking and refreshing; automatic currency groups, name/currency filters, swipe-to-delete, zero balance entries, and optional Monobank jar links matched by currency. Linked amounts update with the existing balance refresh and replacement is explicitly confirmed when amounts differ.
+- Unified bottom-sheet entrance and exit motion using the approved short reference trajectory. Added fixed-center animated pager indicators and opacity-only content transitions for Balance/Savings and Income/Hashtags, with smooth scroll restoration.
+- Presented free remainder as an automatic category and highlighted negative category totals and percentages in red.
+- Added four currency-specific fractional-money display modes (none, all, primary, secondary), preserving exact stored amounts and older preferences. Updated the savings link icon and removed the rectangular focus outline from the cents dropdown.
+- Updated the version label to V1.1.0 without a beta suffix.
+
+Validation: 71 automated tests and synthetic mobile/desktop checks of the changed settings and workflows, with all three themes; no real financial data or credentials used. Physical-device inspection remains separate.
+
+Rollback snapshot: [v1.0.0-beta.1](https://github.com/okharchenkowork/f-recount/releases/tag/v1.0.0-beta.1).
+
 ## v1.0.0-beta.1 — 2026-12-31
 
 First 1.0 beta: a working application feature set available for continued testing and refinement. This is a pre-release, not the final stable 1.0.0.
