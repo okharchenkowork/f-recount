@@ -136,25 +136,26 @@ const expenseMotionAllowed=()=>typeof modal.animate==='function'&&!matchMedia('(
 const sheetMotionActive=()=>expenseSheetMotion.some(a=>a.pending||a.playState==='running');
 // A single motion profile: equal average travel speed, with a capped
 // distance so a full-height sheet does not have to cross the whole screen.
-const sheetTravel=height=>Math.min(220,Math.max(100,Math.round(height)*.32));
-const sheetDuration=height=>Math.round(sheetTravel(height)*4);
-// The easing is symmetric under time reversal: opening and closing pass
-// the same position at complementary times, with equal acceleration profiles.
-const sheetEase='cubic-bezier(.42,0,.58,1)';
+const sheetTravel=height=>Math.min(104,Math.max(56,Math.round(height)*.16));
+const sheetDuration=height=>Math.round(sheetTravel(height)*4.5);
+// A short lift that gently decelerates at the top. Dismissal uses linear
+// motion from start to finish; neither a long travel nor a delayed acceleration.
+const sheetEase='cubic-bezier(.25,.4,.65,1)';
+const sheetCloseEase='linear';
 const sheetFadeFraction=duration=>Math.min(260,duration*.30)/duration;
 function sheetPanelFade(element,from,duration,opening){
  const fraction=sheetFadeFraction(duration);
- // Short, mirrored fades avoid a visible pop at either end of the capped slide.
+ // Reveal the rising panel promptly; fade the descending panel steadily.
  const frames=opening
   ?[{opacity:from,offset:0,easing:sheetEase},{opacity:1,offset:fraction},{opacity:1,offset:1}]
-  :[{opacity:from,offset:0},{opacity:from,offset:1-fraction,easing:sheetEase},{opacity:0,offset:1}];
+  :[{opacity:from,offset:0},{opacity:0,offset:1}];
  return element.animate(frames,{duration,fill:'both'});
 }
 function sheetSurfaceFade(from,to,duration){
- // Preserve the full-screen safe-area color, with the exact reverse fade on exit.
+ // Preserve the full-screen safe-area color at rest; reveal the shade on exit.
  const frames=to===1
   ?[{opacity:from,offset:0},{opacity:from,offset:.45,easing:sheetEase},{opacity:1,offset:1}]
-  :[{opacity:from,offset:0,easing:sheetEase},{opacity:0,offset:.55},{opacity:0,offset:1}];
+  :[{opacity:from,offset:0},{opacity:0,offset:.55},{opacity:0,offset:1}];
  return modalFullSurface.animate(frames,{duration,fill:'both'});
 }
 function stopExpenseSheetMotion(){
@@ -191,7 +192,7 @@ function closeModal(immediate=false){
  modal.style.height=height+'px';
  textCaret.hidden=true;textHighlight.hidden=true;
  const generation=expenseSheetGeneration,duration=sheetDuration(height);
- const options={duration,easing:sheetEase,fill:'both'};
+ const options={duration,easing:sheetCloseEase,fill:'both'};
  const slide=modal.animate([{transform},{transform:`translate3d(0,${sheetTravel(height)}px,0)`}],options);
  const panelFade=sheetPanelFade(modal,opacity,duration,false);
  const shade=modalShade.animate([{opacity:shadeOpacity},{opacity:0}],options);
@@ -239,7 +240,7 @@ function openModal(title,body,full=false){
     const from=resume&&oldTransform!=='none'?oldTransform:'translate3d(0,'+distance+'px,0)';
     const options={duration,easing:sheetEase,fill:'both'};
     animations.push(modal.animate([{transform:from},{transform:'translate3d(0,0,0)'}],options));
-    // Match the short fade at the end of the reverse motion.
+    // Keep the opening fade short, while the panel finishes its lift.
     animations.push(sheetPanelFade(modal,resume?oldOpacity:0,duration,true));
     if(separatePad){
      const padFrom=resume&&hadSeparatePad&&oldPadTransform!=='none'?oldPadTransform:from;
