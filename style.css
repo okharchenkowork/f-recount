@@ -50,6 +50,7 @@
 #app:has(.income-card.income-resizing){overflow-anchor:none}
 
 /* The three storage cards share centered labels and balances. */
+.balance-storages{margin-top:0}
 .balance-storages .store{text-align:center;padding-block:8px}
 .balance-storages .store small{justify-content:center}
 .balance-storages .store strong{margin-top:4px}
