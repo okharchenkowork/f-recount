@@ -791,13 +791,14 @@ html.nav-page-motion,html.nav-page-motion body{overflow-x:clip}
 
 /* Savings entries use the same reversible swipe affordance as categories,
    but only the right-side trash action. Filtering never changes the totals. */
-.savings-block-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px}
-.savings .savings-block-head h2{margin:0;min-width:0;overflow-wrap:anywhere;font-size:20px}
+.savings-block-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;padding-bottom:8px;border-bottom:2px solid var(--theme-divider,#eae4f1)}
+.savings .savings-block-head h2{margin:0;min-width:0;overflow-wrap:anywhere;font-size:22px;letter-spacing:normal}
 .savings-block-head .icon-btn{flex:none;width:38px;height:38px}
-.savings .saving-swipe+.saving-swipe{border-top:1px solid var(--theme-menu-divider,#e9e2f2)}
-.savings .saving-entry.category-row{padding:14px 0;margin:0;border:0;border-radius:0;min-height:0;box-shadow:none}
+.savings .saving-swipe+.saving-swipe{border-top:1px solid var(--theme-divider,#eae4f1)}
+.savings .saving-entry.category-row{padding:10px 0;margin:0;border:0;border-radius:0;min-height:52px;gap:10px;box-shadow:none}
+.savings .saving-swipe+.saving-swipe .saving-entry.category-row{min-height:51px}
 .savings .saving-entry>span{min-width:0;flex:1;overflow-wrap:anywhere;font-size:16px;color:var(--ink);text-align:left}
-.savings .saving-entry>strong{flex:none;font-size:16px;letter-spacing:normal;font-weight:700;white-space:nowrap}
+.savings .saving-entry>strong{flex:none;font-size:16px;letter-spacing:normal;font-weight:750;white-space:nowrap}
 .savings .saving-trash-action{background:var(--theme-danger-bg,#f8e5eb);color:var(--theme-danger-text,#a43a59)}
 .savings .saving-entry:focus-visible{outline-offset:-2px}
 .saving-form .saving-currency-note{margin:8px 0}
@@ -808,7 +809,7 @@ html.nav-page-motion,html.nav-page-motion body{overflow-x:clip}
 .saving-head .head-actions .icon-btn{flex:none}
 .saving-head>div:first-child{min-width:0}
 .savings .saving-entry .saving-name{display:flex;align-items:center;gap:7px;min-width:0}
-.saving-name>span:last-child{min-width:0;overflow-wrap:anywhere;text-align:left;font-size:16px;color:var(--ink)}
+.saving-name>span:last-child{min-width:0;overflow-wrap:anywhere;text-align:left;font-size:16px;font-weight:700;color:var(--ink)}
 .savings .saving-linked-icon{display:grid;place-items:center;flex:none;width:17px;color:#85818b}
 :root[data-theme="dark"] .savings .saving-linked-icon{color:#a5a6ad}
 .savings .saving-linked-icon svg{width:16px;height:16px;stroke-width:1.7}
