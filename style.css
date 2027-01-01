@@ -784,3 +784,22 @@ html.nav-page-motion,html.nav-page-motion body{overflow-x:clip}
 .savings .saving-trash-action{background:var(--theme-danger-bg,#f8e5eb);color:var(--theme-danger-text,#a43a59)}
 .savings .saving-entry:focus-visible{outline-offset:-2px}
 .saving-form .saving-currency-note{margin:8px 0}
+
+/* The refresh button uses the same right edge, dimensions and top position
+   on both Balance pages. The two savings actions sit directly to its left. */
+.saving-head .head-actions{display:flex;align-items:flex-start;gap:6px;flex:none}
+.saving-head .head-actions .icon-btn{flex:none}
+.saving-head>div:first-child{min-width:0}
+.savings .saving-entry .saving-name{display:flex;align-items:center;gap:7px;min-width:0}
+.saving-name>span:last-child{min-width:0;overflow-wrap:anywhere;text-align:left;font-size:16px;color:var(--ink)}
+.savings .saving-linked-icon{display:grid;place-items:center;flex:none;width:17px;color:#85818b}
+:root[data-theme="dark"] .savings .saving-linked-icon{color:#a5a6ad}
+.savings .saving-linked-icon svg{width:16px;height:16px;stroke-width:1.7}
+.saving-link-choice span{min-width:0;overflow-wrap:anywhere}
+.saving-link-choice b{flex:none;white-space:nowrap}
+.saving-link-choice small{display:block;margin-top:3px}
+.saving-link-currency{font-size:15px;margin:14px 0 6px;color:var(--muted)}
+/* When the loading panel has returned to rest on the savings page, the
+   confirmation must not cover the three right-hand header controls. */
+#app:has(.saving-head)+#refresh-status[data-state="success"],
+#app:has(.saving-head)+#refresh-status[data-state="fading"]{top:calc(var(--app-top-padding) + 52px)}

@@ -2,6 +2,8 @@
 export const MONO_URL='https://api.monobank.ua/personal/client-info';
 const WAIT_MS=60000;
 const allowedTypes={black:'Чёрная карта',white:'Белая карта'};
+// ISO 4217 numeric codes; Monobank returns numeric, the ledger uses alpha-3.
+const ISO_CODES=Object.freeze({AED:784,AFN:971,ALL:8,AMD:51,ANG:532,AOA:973,ARS:32,AUD:36,AWG:533,AZN:944,BAM:977,BBD:52,BDT:50,BGN:975,BHD:48,BIF:108,BMD:60,BND:96,BOB:68,BOV:984,BRL:986,BSD:44,BTN:64,BWP:72,BYN:933,BZD:84,CAD:124,CDF:976,CHE:947,CHF:756,CHW:948,CLF:990,CLP:152,CNY:156,COP:170,COU:970,CRC:188,CUC:931,CUP:192,CVE:132,CZK:203,DJF:262,DKK:208,DOP:214,DZD:12,EGP:818,ERN:232,ETB:230,EUR:978,FJD:242,FKP:238,GBP:826,GEL:981,GHS:936,GIP:292,GMD:270,GNF:324,GTQ:320,GYD:328,HKD:344,HNL:340,HRK:191,HTG:332,HUF:348,IDR:360,ILS:376,INR:356,IQD:368,IRR:364,ISK:352,JMD:388,JOD:400,JPY:392,KES:404,KGS:417,KHR:116,KMF:174,KPW:408,KRW:410,KWD:414,KYD:136,KZT:398,LAK:418,LBP:422,LKR:144,LRD:430,LSL:426,LYD:434,MAD:504,MDL:498,MGA:969,MKD:807,MMK:104,MNT:496,MOP:446,MRU:929,MUR:480,MVR:462,MWK:454,MXN:484,MXV:979,MYR:458,MZN:943,NAD:516,NGN:566,NIO:558,NOK:578,NPR:524,NZD:554,OMR:512,PAB:590,PEN:604,PGK:598,PHP:608,PKR:586,PLN:985,PYG:600,QAR:634,RON:946,RSD:941,RUB:643,RWF:646,SAR:682,SBD:90,SCR:690,SDG:938,SEK:752,SGD:702,SHP:654,SLE:925,SLL:694,SOS:706,SRD:968,SSP:728,STN:930,SVC:222,SYP:760,SZL:748,THB:764,TJS:972,TMT:934,TND:788,TOP:776,TRY:949,TTD:780,TWD:901,TZS:834,UAH:980,UGX:800,USD:840,USN:997,UYI:940,UYU:858,UYW:927,UZS:860,VED:926,VES:928,VND:704,VUV:548,WST:882,XAF:950,XAG:961,XAU:959,XBA:955,XBB:956,XBC:957,XBD:958,XCD:951,XDR:960,XOF:952,XPD:964,XPF:953,XPT:962,XSU:994,XTS:963,XUA:965,XXX:999,YER:886,ZAR:710,ZMW:967,ZWL:932});
 export function normalizeAccounts(raw){
  if(!Array.isArray(raw?.accounts))throw Error('Monobank вернул неожиданный формат');
  const rows=[],ids=new Set();
@@ -14,12 +16,13 @@ export function normalizeAccounts(raw){
   const name=allowedTypes[a.type]+(end?' • '+end:'');
   rows.push({id:a.id,name,type:a.type,currencyCode:980,balance:a.balance-credit,creditLimit:credit});
  }
- // Keep low/empty UAH jars internally so existing bindings still refresh.
+ // Keep all valid jars (including zero and foreign currencies). The existing
+ // storage selector remains UAH-only; savings select only the exact currency.
  for(const j of Array.isArray(raw.jars)?raw.jars:[]){
-  if(j?.currencyCode!==980||typeof j.id!=='string'||!j.id||ids.has(j.id)||!Number.isSafeInteger(j.balance)||j.balance<0)continue;
+  if(!Number.isInteger(j?.currencyCode)||j.currencyCode<=0||j.currencyCode>999||typeof j.id!=='string'||!j.id||ids.has(j.id)||!Number.isSafeInteger(j.balance)||j.balance<0)continue;
   ids.add(j.id);
   const title=typeof j.title==='string'?j.title.trim():'';
-  rows.push({id:j.id,name:'Банка'+(title?' · '+title:''),type:'jar',currencyCode:980,balance:j.balance,creditLimit:0});
+  rows.push({id:j.id,name:'Банка'+(title?' · '+title:''),type:'jar',currencyCode:j.currencyCode,balance:j.balance,creditLimit:0});
  }
  return rows;
 }
@@ -74,6 +77,60 @@ export function applyBankBalances(storages,balances,accounts){
   const total=chosen.reduce((sum,a)=>sum+a.balance,0);
   if(!Number.isSafeInteger(total)){errors.push('Monobank: некорректная сумма для '+s.name);continue}
   if(balances[s.id]!==total){balances[s.id]=total;changed=true}
+ }
+ return {changed,errors};
+}
+// The ledger uses hundredths for all currencies. Map actual bank minor
+// units exactly, never round unsupported fractional amounts or cross currencies.
+function jarLedgerAmount(j,currency){
+ if(!Object.hasOwn(ISO_CODES,currency)||j?.type!=='jar'||j.currencyCode!==ISO_CODES[currency]||!Number.isSafeInteger(j.balance)||j.balance<0)return null;
+ const places=new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits;
+ const amount=j.balance*10**(2-places);
+ return Number.isSafeInteger(amount)?amount:null;
+}
+export function selectableSavingJars(accounts,currency){
+ return accounts.flatMap(j=>{const amount=jarLedgerAmount(j,currency);return amount===null?[]:[{...j,amount}]});
+}
+export function savingJarId(entry){
+ return typeof entry?.bankJarId==='string'&&entry.bankJarId?entry.bankJarId:'';
+}
+export function hasSavingJarLinks(savings){
+ return savings.some(b=>b.entries.some(e=>savingJarId(e)));
+}
+export function savingJarUses(state,jarId,blockId='',entryId=''){
+ if(!jarId)return [];
+ const storages=state.storages.filter(s=>storageBankIds(s).includes(jarId)).map(s=>({type:'storage',name:s.name}));
+ const savings=state.savings.flatMap(b=>b.entries.filter(e=>savingJarId(e)===jarId&&!(b.id===blockId&&e.id===entryId)).map(e=>({type:'saving',name:e.name})));
+ return [...storages,...savings];
+}
+function savingJarTarget(s,blockId,entryId){
+ const block=s.savings.find(b=>b.id===blockId),entry=block?.entries.find(e=>e.id===entryId);
+ if(!entry)throw Error('Накопление не найдено. Откройте список заново.');
+ return {block,entry};
+}
+// Explicit confirmation covers the exact amounts shown to the user and any
+// duplicate link. No bank writes are involved in this operation.
+export function setSavingJarLink(s,blockId,entryId,jarId,accounts,{expectedAmount,expectedBankAmount,confirmed=false,duplicateConfirmed=false}={}){
+ const {block,entry}=savingJarTarget(s,blockId,entryId),jar=selectableSavingJars(accounts,block.currency).find(a=>a.id===jarId);
+ if(!jar)throw Error('Выберите доступную банку в валюте накопления');
+ if(entry.amount!==expectedAmount||jar.amount!==expectedBankAmount)throw Error('Суммы изменились. Подтвердите привязку заново.');
+ if(entry.amount!==jar.amount&&!confirmed)throw Error('Подтвердите замену суммы накопления');
+ if(savingJarUses(s,jarId,blockId,entryId).length&&!duplicateConfirmed)throw Error('Подтвердите повторную привязку');
+ entry.bankJarId=jarId;entry.amount=jar.amount;
+}
+export function unlinkSavingJar(s,blockId,entryId){
+ const {entry}=savingJarTarget(s,blockId,entryId);delete entry.bankJarId;
+}
+export function clearSavingJarLinks(savings){
+ for(const b of savings)for(const e of b.entries)delete e.bankJarId;
+}
+export function applySavingJarBalances(savings,accounts){
+ let changed=false;const errors=[];
+ for(const block of savings)for(const entry of block.entries){
+  const id=savingJarId(entry);if(!id)continue;
+  const jar=accounts.find(a=>a.id===id),amount=jarLedgerAmount(jar,block.currency);
+  if(amount===null){errors.push('Monobank: банка недоступна для «'+entry.name+'»');continue}
+  if(entry.amount!==amount){entry.amount=amount;changed=true}
  }
  return {changed,errors};
 }

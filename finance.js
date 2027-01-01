@@ -317,6 +317,7 @@ export function saveSavingEntry(s,{blockId='',entryId='',name,currency,amount}){
  if(!name)throw Error('Укажите название');
  if(!Number.isSafeInteger(amount)||amount<0||amount>1e13)throw Error('Некорректная сумма');
  const existing=entryId?savingTarget(s,blockId,entryId):null;
+ if(existing?.entry.bankJarId&&(existing.block.currency!==currency||existing.entry.amount!==amount))throw Error('Сумма и валюта связаны с Monobank. Сначала отвяжите банку.');
  if(!savingsCurrencies(s).includes(currency)&&!(existing&&currency===existing.block.currency))throw Error('Выберите основную или дополнительную валюту');
  // Keep the original block when the currency is unchanged. Moving preserves
  // the entry ID and any extra metadata; no amount is silently converted.

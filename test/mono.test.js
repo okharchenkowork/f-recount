@@ -1,13 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {MonoClient,normalizeAccounts,applyBankBalances,bankRefreshAllowed,validateBankMapping,storageBankIds,selectableBankSources,duplicateBankSources,setBankMapping,monoMenuMode,MONO_URL} from '../mono.js';
+import {MonoClient,normalizeAccounts,applyBankBalances,bankRefreshAllowed,validateBankMapping,storageBankIds,selectableBankSources,duplicateBankSources,setBankMapping,monoMenuMode,MONO_URL,selectableSavingJars,setSavingJarLink,unlinkSavingJar,clearSavingJarLinks,applySavingJarBalances,hasSavingJarLinks,savingJarUses} from '../mono.js';
 import {GoogleDrive,makeSnapshot} from '../drive.js';
 import {initialState,calculate} from '../finance.js';
 const fake='fixture-not-a-real-bank-token';
 const clientInfo={name:'not retained',accounts:[{id:'debit',type:'white',currencyCode:980,balance:13500,creditLimit:0,maskedPan:['1234****5678'],iban:'not retained'},{id:'credit',type:'black',currencyCode:980,balance:1234567,creditLimit:1000000},{id:'usd',type:'white',currencyCode:840,balance:5000,creditLimit:0},{id:'negative',type:'black',currencyCode:980,balance:500,creditLimit:1000}],jars:[{id:'jar',currencyCode:980,balance:700,title:'Savings'},{id:'small',currencyCode:980,balance:100,title:'Small'},{id:'empty',currencyCode:980,balance:0,title:'Empty'},{id:'usd-jar',currencyCode:840,balance:9000,title:'USD'},{id:'jar2',currencyCode:980,balance:101,title:'Just over one'}]};
 test('normalize minor units, exclude credit limit, retain only needed fields',()=>{
  const a=normalizeAccounts(clientInfo);
- assert.equal(a[0].balance,13500);assert.equal(a[1].balance,234567);assert.equal(a[2].balance,-500);assert.equal(a.length,7);assert.ok(a.every(x=>x.currencyCode===980&&['white','black','jar'].includes(x.type)));assert.equal(a[0].name,'Белая карта • 5678');assert.deepEqual(Object.keys(a[0]).sort(),['balance','creditLimit','currencyCode','id','name','type'].sort());
+ assert.equal(a[0].balance,13500);assert.equal(a[1].balance,234567);assert.equal(a[2].balance,-500);assert.equal(a.length,8);assert.ok(a.every(x=>x.type==='jar'||x.currencyCode===980&&['white','black'].includes(x.type)));assert.equal(a.find(x=>x.id==='usd-jar').currencyCode,840);assert.equal(a[0].name,'Белая карта • 5678');assert.deepEqual(Object.keys(a[0]).sort(),['balance','creditLimit','currencyCode','id','name','type'].sort());
 });
 test('manual cash untouched, unconfirmed credit account blocked, confirmed imported',()=>{
  const s=initialState('2026-12-27');s.storages[0].bankId='credit';s.storages[1].bankId='debit';const m=calculate(s).m;m.balances.cash=500;
@@ -120,4 +120,38 @@ test('legacy mapping migrates on save and multi-source mapping survives private 
  setBankMapping(saved.storages[0],[],[]);
  assert.deepEqual(storageBankIds(saved.storages[0]),[]);
  assert.deepEqual(saved.storages[0].bankCreditIds,[]);
+});
+
+test('savings jars are filtered by exact ISO currency including zero, never expose cards to savings',()=>{
+ const a=normalizeAccounts(clientInfo);
+ assert.deepEqual(selectableSavingJars(a,'UAH').map(x=>x.id),['jar','small','empty','jar2']);
+ assert.deepEqual(selectableSavingJars(a,'USD').map(x=>x.id),['usd-jar']);
+ assert.deepEqual(selectableSavingJars(a,'EUR'),[]);
+ assert.equal(selectableSavingJars(a,'USD')[0].amount,9000);
+ const yen=normalizeAccounts({accounts:[],jars:[{id:'yen',currencyCode:392,balance:12}]});
+ assert.equal(selectableSavingJars(yen,'JPY')[0].amount,1200);
+});
+test('link requires approval of changed amounts and duplicates; rejected proposals do not mutate',()=>{
+ const s=initialState('2027-01-01');s.savings=[{id:'u',currency:'USD',entries:[{id:'s',name:'USD saving',amount:0}]},{id:'h',currency:'UAH',entries:[{id:'s',name:'UAH saving',amount:123}]}];
+ const a=normalizeAccounts(clientInfo),before=structuredClone(s);
+ assert.throws(()=>setSavingJarLink(s,'u','s','jar',a,{expectedAmount:0,expectedBankAmount:700,confirmed:true}),/валюте/);
+ assert.throws(()=>setSavingJarLink(s,'u','s','usd-jar',a,{expectedAmount:0,expectedBankAmount:9000}),/Подтвердите/);
+ assert.throws(()=>setSavingJarLink(s,'u','s','usd-jar',a,{expectedAmount:0,expectedBankAmount:8000,confirmed:true}),/изменились/);
+ assert.deepEqual(s,before);
+ setSavingJarLink(s,'u','s','usd-jar',a,{expectedAmount:0,expectedBankAmount:9000,confirmed:true});
+ setBankMapping(s.storages[0],['jar'],a);
+ assert.equal(savingJarUses(s,'jar').length,1);
+ assert.throws(()=>setSavingJarLink(s,'h','s','jar',a,{expectedAmount:123,expectedBankAmount:700,confirmed:true}),/повторную/);
+ setSavingJarLink(s,'h','s','jar',a,{expectedAmount:123,expectedBankAmount:700,confirmed:true,duplicateConfirmed:true});
+ assert.equal(s.savings[0].entries[0].amount,9000);assert.equal(s.savings[1].entries[0].amount,700);
+ assert.equal(hasSavingJarLinks(s.savings),true);
+ assert.equal(makeSnapshot(s,[],'fixture-jar-links').state.savings[0].entries[0].bankJarId,'usd-jar');
+});
+test('refresh updates each linked jar including zero; missing or changed currency preserves last balance, unlink retains value',()=>{
+ const s=initialState('2027-01-01');s.savings=[{id:'u',currency:'USD',entries:[{id:'x',name:'USD',amount:9000,bankJarId:'usd-jar'},{id:'manual',name:'Manual',amount:100}]},{id:'h',currency:'UAH',entries:[{id:'y',name:'UAH',amount:700,bankJarId:'jar'}]}];
+ const a=normalizeAccounts(clientInfo).map(x=>x.id==='usd-jar'?{...x,balance:0}:x.id==='jar'?{...x,currencyCode:840}:x);
+ const result=applySavingJarBalances(s.savings,a);assert.equal(result.changed,true);assert.equal(result.errors.length,1);
+ assert.equal(s.savings[0].entries[0].amount,0);assert.equal(s.savings[0].entries[1].amount,100);assert.equal(s.savings[1].entries[0].amount,700);
+ unlinkSavingJar(s,'u','x');assert.equal(s.savings[0].entries[0].bankJarId,undefined);assert.equal(s.savings[0].entries[0].amount,0);
+ clearSavingJarLinks(s.savings);assert.equal(hasSavingJarLinks(s.savings),false);assert.equal(s.savings[1].entries[0].amount,700);
 });

@@ -37,3 +37,12 @@ test('exact-zero unknown-rate savings do not block totals; nonzero unknown rate 
  assert.equal(savingsTotal(s,'UAH'),5);assert.equal(savingsGroups(s).find(g=>g.currency==='USD').entries.length,1);
  s.savings[0].entries[0].amount=100;assert.equal(savingsTotal(s,'UAH'),null);
 });
+test('linked savings can be renamed but not manually revalued or moved',()=>{
+ const s=seed();s.savings=[{id:'usd',currency:'USD',entries:[{id:'x',name:'Jar',amount:100,bankJarId:'jar'}]}];
+ const prev=structuredClone(s);
+ assert.throws(()=>saveSavingEntry(s,{blockId:'usd',entryId:'x',name:'Jar',currency:'USD',amount:0}),/Monobank/);
+ assert.throws(()=>saveSavingEntry(s,{blockId:'usd',entryId:'x',name:'Jar',currency:'UAH',amount:100}),/Monobank/);
+ assert.deepEqual(s,prev);
+ saveSavingEntry(s,{blockId:'usd',entryId:'x',name:'New',currency:'USD',amount:100});
+ assert.equal(s.savings[0].entries[0].bankJarId,'jar');
+});
