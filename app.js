@@ -231,6 +231,7 @@ function openModal(title,body,full=false){
  const shadeFrom=visible?Number(getComputedStyle(modalShade).opacity):0;
  const surfaceFrom=visible?Number(getComputedStyle(modalFullSurface).opacity):0;
  stopPageMotion();
+ stopPagerTransitions();
  stopExpenseSheetMotion();
  hideTextPad();
  cancelPendingPullRefresh();
@@ -672,7 +673,86 @@ function header(title,deferred=false){
  return `<header class="head${deferred?' saving-head':!balance?' no-header-action':''}"><div><h1>${esc(title)}</h1>${balance?`<div class="subtle">${balanceRefreshHeader()}</div>`:''}</div>${deferred?`<div class="head-actions">${button(ico('plus'),'saving-add','icon-btn','aria-label="Добавить накопление"')}${button(ico('link'),'saving-link-menu','icon-btn','aria-label="Связать с Monobank"')}${refresh}</div>`:balance?refresh:''}</header>`;
 }
 function diff(c){let d=c.difference;return `<button class="difference ${d>0?'green':d===0?'zero':''}" data-action="difference"><span>Разница</span><strong>${fmt(d,'UAH',currency(),true)}</strong></button>`}
-function dots(page,prefix,dark=''){return `<div class="dots ${dark}"><button class="${page===0?'active':''}" aria-label="Первая страница" data-action="${prefix}" data-page="0"></button><button class="${page===1?'active':''}" aria-label="Вторая страница" data-action="${prefix}" data-page="1"></button></div>`}
+// Shared pager motion for the balance and income dots, and future dot pagers.
+const PAGER_MOTION=Object.freeze({
+ dotsMs:240,dotsEase:'cubic-bezier(.4,0,.2,1)',
+ outMs:85,outEase:'ease-in',inMs:155,inEase:'ease-out',
+ heightMs:300,heightEase:'cubic-bezier(.25,.65,.35,1)'
+});
+const pagerTransitions=new Map(),pagerIndicatorAnimations=new WeakMap();
+const pagerMotionAllowed=()=>typeof app.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+function dots(page,prefix,dark=''){
+ return '<div class="dots '+dark+'" data-pager="'+prefix+'" role="group" aria-label="Переключатель страниц">'+[0,1].map(i=>'<button class="'+(page===i?'active':'')+'" aria-label="'+(i===0?'Первая страница':'Вторая страница')+'" aria-pressed="'+(page===i)+'" data-action="'+prefix+'" data-page="'+i+'"></button>').join('')+'</div>'
+}
+function setPagerDots(pager,next,animate=pagerMotionAllowed()){
+ if(!pager)return;
+ const buttons=[...pager.querySelectorAll('button[data-page]')];
+ const from=buttons.map(btn=>{const c=getComputedStyle(btn);return {width:c.width,backgroundColor:c.backgroundColor}});
+ for(const btn of buttons){pagerIndicatorAnimations.get(btn)?.cancel();pagerIndicatorAnimations.delete(btn);const active=Number(btn.dataset.page)===next;btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active))}
+ if(!animate)return;
+ // Both widths interpolate concurrently in fixed grid slots; the centers
+ // and the gap remain constant.
+ buttons.forEach((btn,i)=>{
+  const c=getComputedStyle(btn),to={width:c.width,backgroundColor:c.backgroundColor};
+  if(from[i].width===to.width&&from[i].backgroundColor===to.backgroundColor)return;
+  const animation=btn.animate([from[i],to],{duration:PAGER_MOTION.dotsMs,easing:PAGER_MOTION.dotsEase,fill:'both'});
+  pagerIndicatorAnimations.set(btn,animation);
+  animation.finished.then(()=>{if(pagerIndicatorAnimations.get(btn)===animation){pagerIndicatorAnimations.delete(btn);animation.cancel()}},()=>{});
+ });
+}
+// A new pager registers a state adapter and uses the same switchDotPage helper.
+const PAGER_STATE={
+ 'balance-page':{read:()=>balancePage,set:next=>{balancePage=next}},
+ 'income-page':{read:()=>incomePage,set:next=>{incomePage=next}}
+};
+function currentPagerPage(key){return PAGER_STATE[key]?.read()}
+function cancelPagerTransition(key,restore=false){
+ const job=pagerTransitions.get(key);
+ if(!job)return;
+ pagerTransitions.delete(key);
+ for(const el of job.parts)el.classList.remove('pager-fading-out');
+ for(const animation of job.animations)animation.cancel();
+ if(restore)setPagerDots(app.querySelector('[data-pager="'+key+'"]'),currentPagerPage(key),false);
+}
+function stopPagerTransitions(keep=null,settle=false){
+ for(const [key,job] of [...pagerTransitions]){
+  if(key===keep)continue;
+  // An unrelated data refresh must not lose a page choice made just before it.
+  if(settle&&!job.committed&&screen==='balance'){
+   PAGER_STATE[key]?.set(job.next);
+  }
+  cancelPagerTransition(key,!settle);
+ }
+}
+function switchDotPage(key,next,parts,commit){
+ const current=currentPagerPage(key),existing=pagerTransitions.get(key),pager=app.querySelector('[data-pager="'+key+'"]');
+ if(!pager||existing?.next===next||(!existing&&next===current))return;
+ const oldParts=parts(),oldOpacity=oldParts.map(el=>Number(getComputedStyle(el).opacity));
+ cancelPagerTransition(key);
+ const allowed=pagerMotionAllowed();
+ setPagerDots(pager,next,allowed);
+ if(!allowed){if(next!==current)commit();return}
+ const job={next,committed:next===current,parts:oldParts,animations:[]};
+ pagerTransitions.set(key,job);
+ const finish=()=>{if(pagerTransitions.get(key)===job)cancelPagerTransition(key)};
+ const fadeIn=(elements,initial)=>{
+  job.parts=elements;
+  job.animations=elements.map((el,i)=>el.animate([{opacity:initial[i]??0},{opacity:1}],{duration:PAGER_MOTION.inMs,easing:PAGER_MOTION.inEase,fill:'both'}));
+  Promise.allSettled(job.animations.map(a=>a.finished)).then(finish);
+ };
+ if(next===current){fadeIn(oldParts,oldOpacity);return}
+ for(const el of oldParts)el.classList.add('pager-fading-out');
+ job.animations=oldParts.map((el,i)=>el.animate([{opacity:oldOpacity[i]},{opacity:0}],{duration:PAGER_MOTION.outMs,easing:PAGER_MOTION.outEase,fill:'both'}));
+ Promise.allSettled(job.animations.map(a=>a.finished)).then(()=>{
+  if(pagerTransitions.get(key)!==job)return;
+  job.committed=true;
+  for(const el of oldParts)el.classList.remove('pager-fading-out');
+  for(const animation of job.animations)animation.cancel();
+  // Swap the content only while it is invisible, then fade the new content.
+  // The dot indicator is separate and never translates or fades.
+  try{commit();if(pagerTransitions.get(key)===job)fadeIn(parts(),[])}catch(error){cancelPagerTransition(key,true);notice(error.message||'Не удалось переключить страницу')}
+ });
+}
 const NAV_ITEMS=[['balance','Баланс','wallet'],['categories','Категории','layers'],['more','Ещё','more']];
 let navMotion=null,pageMotion=null;
 function stopPageMotion(){
@@ -698,7 +778,7 @@ function navigate(next){
  if(!NAV_ITEMS.some(([p])=>p===next))return;
  const changed=next!==screen;
  const direction=Math.sign(NAV_ITEMS.findIndex(([p])=>p===next)-NAV_ITEMS.findIndex(([p])=>p===screen));
- stopPageMotion();cancelPendingPullRefresh();
+ stopPageMotion();stopPagerTransitions();cancelPendingPullRefresh();
  if(navMotion){navMotion.cancel();navMotion=null}
  screen=next;
  if(screen==='balance'){balancePage=0;incomePage=0}
@@ -730,7 +810,10 @@ function stopIncomeAnimation(card,keepHeight=false){
  if(card&&!keepHeight){card.style.removeProperty('height');card.classList.remove('income-resizing')}
 }
 function setIncomePage(next){
- if((next!==0&&next!==1)||next===incomePage)return;
+ if(screen!=='balance'||balancePage!==0||(next!==0&&next!==1))return;
+ switchDotPage('income-page',next,()=>[...app.querySelectorAll('.income-card .income-content')],()=>commitIncomePage(next));
+}
+function commitIncomePage(next){
  const card=app.querySelector('.income-card');
  if(!card)return;
  // Lock the rendered height before changing any rows. At the bottom of a
@@ -741,13 +824,13 @@ function setIncomePage(next){
  stopIncomeAnimation(card,true);
  incomePage=next;
  card.querySelector('.income-content').innerHTML=incomeContent(calculate(state));
- for(const dot of card.querySelectorAll('[data-action="income-page"]'))dot.classList.toggle('active',Number(dot.dataset.page)===next);
+ // The shared pager indicator already points to the selected page.
  const box=getComputedStyle(card);
  const after=card.querySelector('.income-inner').getBoundingClientRect().height+
   parseFloat(box.paddingTop)+parseFloat(box.paddingBottom)+parseFloat(box.borderTopWidth)+parseFloat(box.borderBottomWidth);
  if(Math.abs(before-after)<.5||!card.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches){stopIncomeAnimation(card);return}
  // Animate from the locked height without an intervening document reflow.
- const animation=card.animate([{height:before+'px'},{height:after+'px'}],{duration:300,easing:'cubic-bezier(.25,.65,.35,1)',fill:'both'});
+ const animation=card.animate([{height:before+'px'},{height:after+'px'}],{duration:PAGER_MOTION.heightMs,easing:PAGER_MOTION.heightEase,fill:'both'});
  incomeHeightAnimation=animation;
  const finish=()=>{if(incomeHeightAnimation===animation){
   incomeHeightAnimation=null;
@@ -762,9 +845,18 @@ function setIncomePage(next){
 function fundsSummary(page,label,amount,detail){
  return `<section class="funds-summary" data-swipe="balance">${dots(page,'balance-page')}<div class="subtle funds-label">${label}</div><div class="fact">${amount}</div><div class="subtle funds-detail">${detail||'&nbsp;'}</div></section>`;
 }
+function balancePagerParts(){
+ // Keep the Balance header, refresh control and pagination dots fixed.
+ return [...app.querySelectorAll('.funds-summary > :not(.dots),.balance-storages,.difference,.income-card,.operations-card,.savings-grid,.head-actions > :not([data-action="refresh"])')];
+}
 function setBalancePage(next){
- if(screen!=='balance'||(next!==0&&next!==1)||next===balancePage)return;
- cancelPendingPullRefresh();balancePage=next;render();window.scrollTo(0,0);setEdgeBacking('top');
+ if(screen!=='balance'||(next!==0&&next!==1))return;
+ stopPageMotion();cancelPendingPullRefresh();
+ // Settle an income transition before its entire card goes away.
+ if(pagerTransitions.has('income-page')){const job=pagerTransitions.get('income-page');if(!job.committed)commitIncomePage(job.next);cancelPagerTransition('income-page')}
+ switchDotPage('balance-page',next,balancePagerParts,()=>{
+  balancePage=next;render('balance-page');window.scrollTo(0,0);setEdgeBacking('top');
+ });
 }
 function balanceHtml(c){if(balancePage===1)return savingsHtml();const m=c.m;
  const sorted=[...m.income].sort((a,b)=>sort==='amount'?b.amount-a.amount:sort==='source'?a.source.localeCompare(b.source,'ru')||a.date.localeCompare(b.date):sort==='tag'?a.tag.localeCompare(b.tag,'ru')||a.date.localeCompare(b.date):a.date.localeCompare(b.date));
@@ -953,7 +1045,14 @@ function categoryPlanSummary(rows,key){
 }
 function categoryHtml(c){const key=c.key;const rows=c.m.cats.filter(x=>x.group===group);return `${header(GROUPS[group])}<div class="summary-grid">${c.groups.map(g=>`<button class="summary ${g.id===group?'active':''}${g.total<0||g.percent<0?' summary-negative':''}" data-action="group" data-group="${g.id}" aria-label="${g.name}">${ico(['home','star','saving'][g.id])}<div class="percent${g.percent===null?' percent-unavailable':''}">${g.percent===null?'—':fmtNum(Math.abs(g.percent)<.5?0:g.percent,0)+'%'}</div><div class="stats"><div class="stats-total" aria-label="Всего: ${esc(fmt(g.total))}"><strong>${fmt(g.total)}</strong></div><div><span>Потрачено</span><strong>${fmt(g.spent)}</strong></div><div><span>Осталось</span><strong>${fmt(g.left)}</strong></div></div></button>`).join('')}</div>${diff(c)}<div class="section-head dark-label"><h2>Категории</h2><div class="actions">${button(ico('compare'),'category-plan-toggle','icon-btn light-btn plan-mode-button'+(categoryPlanMode?' plan-mode-active':''),`aria-label="Сравнение планов" aria-pressed="${categoryPlanMode}" title="Сравнение планов"`)}${button(ico('edit'),'category-editor-group','icon-btn light-btn',`aria-label="Редактор категорий" data-group="${group}"`)}</div></div><div class="category-cards">${categoryCards(rows,c.m,key)}${group===2?freeRemainderCard(c.groups[2].total-rows.reduce((a,x)=>a+budgetFor(x,key),0)):''}</div>${categoryPlanMode?categoryPlanSummary(rows,key):''}`}
 function moreHtml(c){return `<div class="more">${header('Ещё')}<section class="card"><h2>Глобальные</h2><button class="menu-row" data-action="reset-month"><span>Сбросить учёт за месяц</span><span>${ico('chevron')}</span></button><button class="menu-row" data-action="date-currency"><span>Рабочая дата</span><span>${esc(dayOf(state))}</span></button><button class="menu-row" data-action="global-currency" data-kind="primary"><span>Основная валюта</span><span>${esc(state.settings.primary)}</span></button><button class="menu-row" data-action="global-currency" data-kind="secondary"><span>Дополнительная валюта</span><span>${esc(state.settings.secondary)}</span></button><button class="menu-row" data-action="storage-settings"><span>Хранилища</span><span>${ico('chevron')}</span></button><button class="menu-row" data-action="income-recipients"><span>Получатели</span><span>${recipientNames(state).length}</span></button></section><section class="card"><h2>Внешний вид</h2><button class="menu-row" data-action="appearance-theme"><span>Цветовая тема</span><span>${esc(APPEARANCE_THEMES[appearanceTheme].label)}</span></button><label class="menu-row appearance-row"><span>Показывать копейки</span><input type="checkbox" data-setting="show-cents" ${showCents()?'checked':''}></label></section><section class="card"><h2>Подключения</h2><button class="menu-row" data-action="google"><span>Google Drive</span><span>${configReady()?'Подключено':'Не подключено'}</span></button><button class="menu-row" data-action="mono"><span>Monobank</span><span>${(state.storages.some(x=>storageBankIds(x).length)||hasSavingJarLinks(state.savings))?'Подключено':'Не подключено'}</span></button><button class="menu-row" data-action="refresh"><span>Обновить данные</span><span>${esc(refreshHeader())}</span></button><button class="menu-row" data-action="export"><span>Экспорт резервной копии</span><span>JSON</span></button><button class="menu-row" data-action="import"><span>Восстановить резервную копию</span><span>JSON</span></button><button class="menu-row" data-action="daily-backups"><span>Резервные копии</span><span>${ico('chevron')}</span></button></section><section class="card reset-card"><button class="menu-row reset-menu-row" data-action="reset-data"><span>Сбросить все данные</span><span>${ico('chevron')}</span></button></section><p class="small-note" style="color:var(--theme-footer-note,#594871)">V1.0.0-beta.1</p></div>`}
-function render(){stopCategorySwipes();stopCategoryAnimations();stopIncomeAnimation(app.querySelector('.income-card'));closingStatus();const c=calculate(state);app.innerHTML=screen==='balance'?balanceHtml(c):screen==='categories'?categoryHtml(c):moreHtml(c);if(conflict)app.insertAdjacentHTML('afterbegin',`<div class="mini-banner">Изменения на двух устройствах ${button('Разобрать','conflict','secondary')}</div>`);renderNav();updateRefreshVisual();}
+function render(keepPager=null){
+ stopPagerTransitions(keepPager,true);
+ const retainedDots=keepPager==='balance-page'?app.querySelector('[data-pager="balance-page"]'):null;
+ stopCategorySwipes();stopCategoryAnimations();stopIncomeAnimation(app.querySelector('.income-card'));closingStatus();const c=calculate(state);
+ app.innerHTML=screen==='balance'?balanceHtml(c):screen==='categories'?categoryHtml(c):moreHtml(c);
+ // Reuse the active dots rather than replacing them halfway through their morph.
+ if(retainedDots)app.querySelector('[data-pager="balance-page"]')?.replaceWith(retainedDots);
+ if(conflict)app.insertAdjacentHTML('afterbegin',`<div class="mini-banner">Изменения на двух устройствах ${button('Разобрать','conflict','secondary')}</div>`);renderNav();updateRefreshVisual();}
 // Editing: clicking a category edits its actual amount and allocated budget, not its hidden formula.
 let categoryEditPad=null;
 function createCategoryEditPad(c,x,mode,fields){

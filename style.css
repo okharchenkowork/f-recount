@@ -807,3 +807,10 @@ html.nav-page-motion,html.nav-page-motion body{overflow-x:clip}
    confirmation must not cover the three right-hand header controls. */
 #app:has(.saving-head)+#refresh-status[data-state="success"],
 #app:has(.saving-head)+#refresh-status[data-state="fading"]{top:calc(var(--app-top-padding) + 52px)}
+
+/* Fixed grid centers: each dot grows/shrinks in place, keeping its center
+   rather than shifting sideways with flex layout. */
+.dots[data-pager]{--pager-dot-width:7px;--pager-active-width:18px;--pager-center-gap:17.5px;display:grid;grid-template-columns:repeat(2,var(--pager-center-gap));gap:0;justify-content:center;justify-items:center;align-items:center}
+.dots[data-pager]>button{width:var(--pager-dot-width)}
+.dots[data-pager]>button.active{width:var(--pager-active-width)}
+.pager-fading-out{pointer-events:none}
