@@ -136,9 +136,27 @@ const expenseMotionAllowed=()=>typeof modal.animate==='function'&&!matchMedia('(
 const sheetMotionActive=()=>expenseSheetMotion.some(a=>a.pending||a.playState==='running');
 // A single motion profile: equal average travel speed, with a capped
 // distance so a full-height sheet does not have to cross the whole screen.
-const sheetTravel=height=>Math.min(220,Math.max(100,height*.32));
+const sheetTravel=height=>Math.min(220,Math.max(100,Math.round(height)*.32));
 const sheetDuration=height=>Math.round(sheetTravel(height)*4);
-const sheetEase='cubic-bezier(.22,.72,.24,1)';
+// The easing is symmetric under time reversal: opening and closing pass
+// the same position at complementary times, with equal acceleration profiles.
+const sheetEase='cubic-bezier(.42,0,.58,1)';
+const sheetFadeFraction=duration=>Math.min(260,duration*.30)/duration;
+function sheetPanelFade(element,from,duration,opening){
+ const fraction=sheetFadeFraction(duration);
+ // Short, mirrored fades avoid a visible pop at either end of the capped slide.
+ const frames=opening
+  ?[{opacity:from,offset:0,easing:sheetEase},{opacity:1,offset:fraction},{opacity:1,offset:1}]
+  :[{opacity:from,offset:0},{opacity:from,offset:1-fraction,easing:sheetEase},{opacity:0,offset:1}];
+ return element.animate(frames,{duration,fill:'both'});
+}
+function sheetSurfaceFade(from,to,duration){
+ // Preserve the full-screen safe-area color, with the exact reverse fade on exit.
+ const frames=to===1
+  ?[{opacity:from,offset:0},{opacity:from,offset:.45,easing:sheetEase},{opacity:1,offset:1}]
+  :[{opacity:from,offset:0,easing:sheetEase},{opacity:0,offset:.55},{opacity:0,offset:1}];
+ return modalFullSurface.animate(frames,{duration,fill:'both'});
+}
 function stopExpenseSheetMotion(){
  expenseSheetGeneration++;
  for(const animation of expenseSheetMotion)animation.cancel();
@@ -173,13 +191,13 @@ function closeModal(immediate=false){
  modal.style.height=height+'px';
  textCaret.hidden=true;textHighlight.hidden=true;
  const generation=expenseSheetGeneration,duration=sheetDuration(height);
- const options={duration,easing:'cubic-bezier(.35,0,.7,1)',fill:'forwards'};
+ const options={duration,easing:sheetEase,fill:'both'};
  const slide=modal.animate([{transform},{transform:`translate3d(0,${sheetTravel(height)}px,0)`}],options);
- const panelFade=modal.animate([{opacity},{opacity,offset:.35},{opacity:0}],{duration,easing:'ease-in-out',fill:'forwards'});
- const shade=modalShade.animate([{opacity:shadeOpacity},{opacity:0}],{duration,easing:'ease-in-out',fill:'forwards'});
+ const panelFade=sheetPanelFade(modal,opacity,duration,false);
+ const shade=modalShade.animate([{opacity:shadeOpacity},{opacity:0}],options);
  expenseSheetMotion=[slide,panelFade,shade];
- if(surfaceOpacity>0)expenseSheetMotion.push(modalFullSurface.animate([{opacity:surfaceOpacity},{opacity:0}],{duration:duration*.65,easing:'ease-in-out',fill:'forwards'}));
- if(separatePad)expenseSheetMotion.push(textPad.animate([{transform:padTransform},{transform:'translate3d(0,'+sheetTravel(height)+'px,0)'}],options),textPad.animate([{opacity:padOpacity},{opacity:0}],options));
+ if(surfaceOpacity>0)expenseSheetMotion.push(sheetSurfaceFade(surfaceOpacity,0,duration));
+ if(separatePad)expenseSheetMotion.push(textPad.animate([{transform:padTransform},{transform:'translate3d(0,'+sheetTravel(height)+'px,0)'}],options),sheetPanelFade(textPad,padOpacity,duration,false));
  Promise.allSettled(expenseSheetMotion.map(a=>a.finished)).then(()=>{if(expenseSheetGeneration===generation)finishModalClose()});
 }
 function openModal(title,body,full=false){
@@ -221,14 +239,14 @@ function openModal(title,body,full=false){
     const from=resume&&oldTransform!=='none'?oldTransform:'translate3d(0,'+distance+'px,0)';
     const options={duration,easing:sheetEase,fill:'both'};
     animations.push(modal.animate([{transform:from},{transform:'translate3d(0,0,0)'}],options));
-    // Avoid ghosted text; keep the panel nearly opaque as it rises.
-    animations.push(modal.animate([{opacity:resume?oldOpacity:.96},{opacity:1}],{duration:Math.min(260,duration),easing:'ease-out',fill:'both'}));
+    // Match the short fade at the end of the reverse motion.
+    animations.push(sheetPanelFade(modal,resume?oldOpacity:0,duration,true));
     if(separatePad){
      const padFrom=resume&&hadSeparatePad&&oldPadTransform!=='none'?oldPadTransform:from;
      animations.push(textPad.animate([{transform:padFrom},{transform:'translate3d(0,0,0)'}],options));
-     animations.push(textPad.animate([{opacity:resume&&hadSeparatePad?oldPadOpacity:.96},{opacity:1}],{duration:Math.min(260,duration),easing:'ease-out',fill:'both'}));
+     animations.push(sheetPanelFade(textPad,resume&&hadSeparatePad?oldPadOpacity:0,duration,true));
     }
-    if(shadeFrom<1||!visible)animations.push(modalShade.animate([{opacity:shadeFrom},{opacity:1}],{duration:Math.min(540,duration),easing:sheetEase,fill:'both'}));
+    if(shadeFrom<1||!visible)animations.push(modalShade.animate([{opacity:shadeFrom},{opacity:1}],options));
    }else if(resize){
     // Internal list/form changes use one height transition; the backdrop
     // remains stationary and the entire panel does not replay its entrance.
@@ -240,13 +258,13 @@ function openModal(title,body,full=false){
    }else if(separatePad&&!hadSeparatePad){
     const duration=sheetDuration(textPad.offsetHeight);
     animations.push(textPad.animate([{transform:'translate3d(0,'+sheetTravel(textPad.offsetHeight)+'px,0)'},{transform:'translate3d(0,0,0)'}],{duration,easing:sheetEase,fill:'both'}));
-    animations.push(textPad.animate([{opacity:.96},{opacity:1}],{duration:Math.min(260,duration),easing:'ease-out',fill:'both'}));
+    animations.push(sheetPanelFade(textPad,0,duration,true));
    }
    if(!enter&&shadeFrom<1)animations.push(modalShade.animate([{opacity:shadeFrom},{opacity:1}],{duration:400,easing:sheetEase,fill:'both'}));
    // A full-screen editor keeps its original safe-area surface at rest,
    // but reveals the same blurred backdrop as the savings sheets in motion.
    const surfaceTo=full===true?1:0;
-   if(surfaceFrom!==surfaceTo)animations.push(modalFullSurface.animate([{opacity:surfaceFrom},{opacity:surfaceFrom,offset:.45},{opacity:surfaceTo}],{duration:sheetDuration(height),easing:'ease-in-out',fill:'both'}));
+   if(surfaceFrom!==surfaceTo)animations.push(sheetSurfaceFade(surfaceFrom,surfaceTo,sheetDuration(height)));
    finishModalMotion(animations,generation);
   });
  }
