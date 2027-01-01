@@ -906,8 +906,8 @@ function balanceHtml(c){if(balancePage===1)return savingsHtml();const m=c.m;
  return `${header('Баланс')}<section class="hero balance-hero">${fundsSummary(0,'Всего в наличии',fmt(c.fact),`<button class="balance-buffer ${state.buffer.separate?'separate':''}" data-action="buffer" aria-label="Настроить буфер">${state.buffer.separate?'✓ ':''}Буфер ${fmt(state.buffer.amount,'UAH','UAH')}</button>`)}<div class="storages balance-storages">${state.storages.map(x=>`<button class="store" data-action="storage" data-id="${esc(x.id)}"><small>${esc(x.name)}</small><strong>${fmt(m.balances[x.id]||0)}</strong></button>`).join('')}</div></section>${diff(c)}${incomeCard(c)}<section class="card operations-card"><div class="section-head"><h2>Поступления</h2><div class="actions">${button(ico('edit'),'income-editor','icon-btn light-btn','aria-label="Редактор поступлений"')}${button(ico('sort'),'sort','icon-btn light-btn','aria-label="Сортировка"')}</div></div>${sorted.map(operationHtml).join('')||'<div class="empty">Добавьте первое поступление в редакторе.</div>'}</section>`;
 }
 function operationHtml(x){let d=new Date(x.date+'T12:00:00');return `<button class="op" data-action="income" data-id="${esc(x.id)}"><span class="date">${esc(x.date.slice(-2))}<small>${esc(new Intl.DateTimeFormat('ru',{month:'short'}).format(d).replace('.',''))}</small></span><span class="who"><b>${esc(x.source)}</b><small>#${esc(x.tag||'без_тега')}</small></span><span class="sum${x.received?' received':''}">${fmt(x.amount,'UAH',currency(),true)}</span><span class="check ${x.received?'':'pending'}">${x.received?'✓':'○'}</span></button>`}
-let savingsFilter={name:'',currency:'',order:'added'};
-const savingsFilterActive=()=>!!savingsFilter.name||!!savingsFilter.currency||savingsFilter.order!=='added';
+let savingsFilter={currency:'',order:'name'};
+const savingsFilterActive=()=>!!savingsFilter.currency||savingsFilter.order!=='name';
 function savingRow(currencyCode,{blockId,entry}){
  const attrs=`data-id="${esc(blockId)}" data-entry="${esc(entry.id)}"`;
  return `<div class="category-swipe saving-swipe" data-category-swipe data-saving-swipe><button class="category-edit-action category-swipe-action saving-trash-action" data-action="saving-delete" ${attrs} aria-label="Удалить накопление: ${esc(entry.name)}" aria-hidden="true" tabindex="-1">${ico('trash')}</button><button class="menu-row category-row saving-entry" data-action="saving-edit" ${attrs}><span class="saving-name">${savingJarId(entry)?`<span class="saving-linked-icon" title="Связано с Monobank" aria-label="Связано с Monobank">${ico('link')}</span>`:''}<span>${esc(entry.name)}</span></span><strong>${fmt(entry.amount,currencyCode,currencyCode)}</strong></button></div>`;
@@ -1614,7 +1614,7 @@ function saveSaving(){
  if(change(()=>{
   saveSavingEntry(state,{blockId:draft.blockId,entryId:draft.entryId,name,currency,amount});
   // A newly created or moved entry must not be hidden by a previous filter.
-  savingsFilter={...savingsFilter,name:'',currency:''};
+  savingsFilter={...savingsFilter,currency:''};
  })){savingDraft=null;closeModal()}
 }
 function removeSaving(blockId,entryId,el){
@@ -1622,14 +1622,14 @@ function removeSaving(blockId,entryId,el){
  if(change(()=>deleteSavingEntry(state,blockId,entryId)))notice('Накопление удалено');
 }
 function showSavingsFilter(){
- const groups=savingsGroups(state),names=[...new Set(groups.flatMap(g=>g.entries.map(({entry})=>entry.name)))].sort((a,b)=>String(a).localeCompare(String(b),'ru'));
+ const groups=savingsGroups(state);
  const codes=[...new Set([...savingsCurrencies(state),...groups.map(g=>g.currency)])];
  const options=(values,selected,all)=>`<option value="">${esc(all)}</option>${values.map(v=>`<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(v)}</option>`).join('')}`;
- openExpenseModal('Фильтр накоплений',`<label>Название<select id="saving-filter-name">${options(names,savingsFilter.name,'Все названия')}</select></label><label>Валюта<select id="saving-filter-currency">${options(codes,savingsFilter.currency,'Все валюты')}</select></label><label>Сортировка<select id="saving-filter-order">${[['added','По добавлению'],['name','По названию: А–Я'],['name-desc','По названию: Я–А']].map(([v,label])=>`<option value="${v}" ${v===savingsFilter.order?'selected':''}>${label}</option>`).join('')}</select></label><div class="button-row">${button('Сбросить','saving-filter-reset','secondary')}${button('Применить','saving-filter-apply')}</div>`);
+ openExpenseModal('Фильтр накоплений',`<label>Название<select id="saving-filter-order">${[['name','От А до Я'],['name-desc','От Я до А']].map(([v,label])=>`<option value="${v}" ${v===savingsFilter.order?'selected':''}>${label}</option>`).join('')}</select></label><label>Валюта<select id="saving-filter-currency">${options(codes,savingsFilter.currency,'Все валюты')}</select></label><div class="button-row">${button('Сбросить','saving-filter-reset','secondary')}${button('Применить','saving-filter-apply')}</div>`);
 }
 function applySavingsFilter(reset=false){
- if(reset)savingsFilter={name:'',currency:'',order:'added'};
- else savingsFilter={name:get('saving-filter-name'),currency:get('saving-filter-currency'),order:get('saving-filter-order')};
+ if(reset)savingsFilter={currency:'',order:'name'};
+ else savingsFilter={currency:get('saving-filter-currency'),order:get('saving-filter-order')==='name-desc'?'name-desc':'name'};
  render();if(!overlay.hidden)closeModal();
 }
 let savingLinkDraft=null;

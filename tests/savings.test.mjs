@@ -46,3 +46,14 @@ test('linked savings can be renamed but not manually revalued or moved',()=>{
  saveSavingEntry(s,{blockId:'usd',entryId:'x',name:'New',currency:'USD',amount:100});
  assert.equal(s.savings[0].entries[0].bankJarId,'jar');
 });
+
+test('alphabetical savings sorting retains all entries, currency groups, exact amounts and zero balances',()=>{
+ const s=seed();s.rates.values={UAH:1,USD:40};
+ for(const [name,currency,amount] of [['Яблоко','UAH',0],['Книга','UAH',100],['Авто','UAH',300],['Якорь','USD',200],['Абрикос','USD',0]])saveSavingEntry(s,{name,currency,amount});
+ const prev=structuredClone(s),total=savingsTotal(s,'UAH');
+ const names=groups=>groups.map(g=>[g.currency,g.entries.map(x=>x.entry.name)]);
+ assert.deepEqual(names(savingsGroups(s,{order:'name'})),[['UAH',['Авто','Книга','Яблоко']],['USD',['Абрикос','Якорь']]]);
+ assert.deepEqual(names(savingsGroups(s,{order:'name-desc'})),[['UAH',['Яблоко','Книга','Авто']],['USD',['Якорь','Абрикос']]]);
+ assert.deepEqual(names(savingsGroups(s,{order:'name-desc',currency:'USD'})),[['USD',['Якорь','Абрикос']]]);
+ assert.equal(savingsTotal(s,'UAH'),total);assert.deepEqual(s,prev);
+});
