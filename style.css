@@ -761,6 +761,7 @@ html.portrait-blocked #refresh-status,html.portrait-blocked #toast{visibility:hi
 #overlay.category-editor-full>.modal-full-surface{opacity:1}
 #overlay.modal-moving>.modal-shade,#overlay.modal-moving>.modal-full-surface{will-change:opacity}
 #overlay.modal-moving>.modal,#overlay.modal-moving>.textpad{will-change:transform,opacity}
+#overlay.modal-preparing>.modal,#overlay.modal-preparing>.textpad,#overlay.modal-preparing>.modal-shade,#overlay.modal-preparing>.modal-full-surface{opacity:0}
 #overlay>.modal,#overlay>.textpad{z-index:1}
 /* The entering page must not create a horizontal scroll range or escape its
    portrait frame. This is only active during the brief compositor animation. */

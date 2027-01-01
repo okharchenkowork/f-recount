@@ -134,20 +134,18 @@ overlay.prepend(modalShade,modalFullSurface);
 let expenseSheetMotion=[],expenseSheetGeneration=0,expenseSheetClosing=false;
 const expenseMotionAllowed=()=>typeof modal.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sheetMotionActive=()=>expenseSheetMotion.some(a=>a.pending||a.playState==='running');
-// A single motion profile: equal average travel speed, with a capped
-// distance so a full-height sheet does not have to cross the whole screen.
-const sheetTravel=height=>Math.min(104,Math.max(56,Math.round(height)*.16));
-const sheetDuration=height=>Math.round(sheetTravel(height)*4.5);
-// A short lift that gently decelerates at the top. Dismissal uses linear
-// motion from start to finish; neither a long travel nor a delayed acceleration.
-const sheetEase='cubic-bezier(.25,.4,.65,1)';
+// Opening uses a medium lift and a gradual reveal. The first frame is
+// transparent, and opacity builds together with movement instead of popping.
+const sheetTravel=height=>Math.min(144,Math.max(76,Math.round(height)*.22));
+const sheetDuration=height=>Math.round(sheetTravel(height)*4);
+const sheetEase='cubic-bezier(.24,.1,.36,1)';
+const sheetRevealEase='cubic-bezier(.33,0,.55,1)';
+// Keep the shorter, steady dismissal the user already approved.
+const sheetCloseTravel=height=>Math.min(104,Math.max(56,Math.round(height)*.16));
 const sheetCloseEase='linear';
-const sheetFadeFraction=duration=>Math.min(260,duration*.30)/duration;
 function sheetPanelFade(element,from,duration,opening){
- const fraction=sheetFadeFraction(duration);
- // Reveal the rising panel promptly; fade the descending panel steadily.
  const frames=opening
-  ?[{opacity:from,offset:0,easing:sheetEase},{opacity:1,offset:fraction},{opacity:1,offset:1}]
+  ?[{opacity:from,offset:0,easing:sheetRevealEase},{opacity:1,offset:.72},{opacity:1,offset:1}]
   :[{opacity:from,offset:0},{opacity:0,offset:1}];
  return element.animate(frames,{duration,fill:'both'});
 }
@@ -161,14 +159,14 @@ function sheetSurfaceFade(from,to,duration){
 function stopExpenseSheetMotion(){
  expenseSheetGeneration++;
  for(const animation of expenseSheetMotion)animation.cancel();
- expenseSheetMotion=[];expenseSheetClosing=false;modal.inert=false;textPad.inert=false;modal.style.removeProperty('height');overlay.classList.remove('modal-moving');
+ expenseSheetMotion=[];expenseSheetClosing=false;modal.inert=false;textPad.inert=false;modal.style.removeProperty('height');overlay.classList.remove('modal-moving','modal-preparing');
 }
 function finishModalMotion(animations,generation){
  expenseSheetMotion=animations;if(animations.length)overlay.classList.add('modal-moving');
  Promise.allSettled(animations.map(a=>a.finished)).then(()=>{
   if(expenseSheetGeneration!==generation)return;
   expenseSheetMotion=[];for(const a of animations)a.cancel();
-  overlay.classList.remove('modal-moving');scheduleTextCaret();
+  overlay.classList.remove('modal-moving','modal-preparing');scheduleTextCaret();
  });
 }
 function finishModalClose(){
@@ -179,7 +177,7 @@ function finishModalClose(){
 }
 function closeModal(immediate=false){
  if(expenseSheetClosing&&immediate!==true)return;
- if(immediate===true||overlay.hidden||!expenseMotionAllowed()){
+ if(immediate===true||overlay.hidden||overlay.classList.contains('modal-preparing')||!expenseMotionAllowed()){
   finishModalClose();return
  }
  const height=modal.getBoundingClientRect().height,computed=getComputedStyle(modal);
@@ -191,18 +189,20 @@ function closeModal(immediate=false){
  // If the list was mid-resize, freeze its current height just once.
  modal.style.height=height+'px';
  textCaret.hidden=true;textHighlight.hidden=true;
- const generation=expenseSheetGeneration,duration=sheetDuration(height);
+ let startY=0;try{startY=new DOMMatrixReadOnly(transform).m42}catch{}
+ const closeDistance=Math.max(sheetCloseTravel(height),startY+24);
+ const generation=expenseSheetGeneration,duration=Math.max(140,Math.round((closeDistance-startY)*4.5));
  const options={duration,easing:sheetCloseEase,fill:'both'};
- const slide=modal.animate([{transform},{transform:`translate3d(0,${sheetTravel(height)}px,0)`}],options);
+ const slide=modal.animate([{transform},{transform:`translate3d(0,${closeDistance}px,0)`}],options);
  const panelFade=sheetPanelFade(modal,opacity,duration,false);
  const shade=modalShade.animate([{opacity:shadeOpacity},{opacity:0}],options);
  expenseSheetMotion=[slide,panelFade,shade];
  if(surfaceOpacity>0)expenseSheetMotion.push(sheetSurfaceFade(surfaceOpacity,0,duration));
- if(separatePad)expenseSheetMotion.push(textPad.animate([{transform:padTransform},{transform:'translate3d(0,'+sheetTravel(height)+'px,0)'}],options),sheetPanelFade(textPad,padOpacity,duration,false));
+ if(separatePad)expenseSheetMotion.push(textPad.animate([{transform:padTransform},{transform:'translate3d(0,'+closeDistance+'px,0)'}],options),sheetPanelFade(textPad,padOpacity,duration,false));
  Promise.allSettled(expenseSheetMotion.map(a=>a.finished)).then(()=>{if(expenseSheetGeneration===generation)finishModalClose()});
 }
 function openModal(title,body,full=false){
- const visible=!overlay.hidden,wasClosing=expenseSheetClosing;
+ const visible=!overlay.hidden,wasClosing=expenseSheetClosing,wasPreparing=overlay.classList.contains('modal-preparing');
  const wasSheet=visible&&overlay.classList.contains('expense-sheet'),wasFull=visible&&overlay.classList.contains('category-editor-full');
  const motion=expenseMotionAllowed();
  const resize=full==='expense'&&wasSheet&&!wasClosing&&motion;
@@ -213,7 +213,8 @@ function openModal(title,body,full=false){
  const hadSeparatePad=visible&&!textPad.hidden&&textPad.parentElement===overlay;
  const oldPadTransform=hadSeparatePad?getComputedStyle(textPad).transform:'none';
  const oldPadOpacity=hadSeparatePad?Number(getComputedStyle(textPad).opacity):.96;
- const enter=motion&&(!visible||wasClosing||modeChanged||wasMoving);
+ const enter=motion&&(!visible||wasPreparing||wasClosing||modeChanged||wasMoving);
+ const prepareEntrance=motion&&(!visible||wasPreparing);
  const shadeFrom=visible?Number(getComputedStyle(modalShade).opacity):0;
  const surfaceFrom=visible?Number(getComputedStyle(modalFullSurface).opacity):0;
  stopPageMotion();
@@ -223,6 +224,7 @@ function openModal(title,body,full=false){
  lockModalPage();
  overlay.classList.toggle('category-editor-full',full===true);
  overlay.classList.toggle('expense-sheet',full==='expense');
+ if(prepareEntrance)overlay.classList.add('modal-moving','modal-preparing');
  modal.innerHTML=`<button class="close" aria-label="Закрыть" data-action="close">×</button><h2 id="modal-title">${esc(title)}</h2>${body}`;
  if(full==='expense')arrangeExpenseSheet();
  prepareTextFields();overlay.hidden=false;tg?.BackButton?.show?.();modal.scrollTop=0;updateModalViewport();
@@ -230,17 +232,17 @@ function openModal(title,body,full=false){
   const generation=expenseSheetGeneration;
   // Measure after the caller completes the header, fields and keyboard,
   // before the first paint. No per-frame layout for entering/leaving.
-  queueMicrotask(()=>{
+  const startMotion=()=>{
    if(expenseSheetGeneration!==generation||overlay.hidden)return;
    const height=modal.offsetHeight,animations=[];
    const separatePad=!textPad.hidden&&textPad.parentElement===overlay;
    if(enter){
     const duration=sheetDuration(height),distance=sheetTravel(height);
-    const resume=visible&&!modeChanged&&(wasClosing||wasMoving);
+    const resume=visible&&!wasPreparing&&!modeChanged&&(wasClosing||wasMoving);
     const from=resume&&oldTransform!=='none'?oldTransform:'translate3d(0,'+distance+'px,0)';
     const options={duration,easing:sheetEase,fill:'both'};
     animations.push(modal.animate([{transform:from},{transform:'translate3d(0,0,0)'}],options));
-    // Keep the opening fade short, while the panel finishes its lift.
+    // Fade and lift together over most of the entrance.
     animations.push(sheetPanelFade(modal,resume?oldOpacity:0,duration,true));
     if(separatePad){
      const padFrom=resume&&hadSeparatePad&&oldPadTransform!=='none'?oldPadTransform:from;
@@ -267,7 +269,12 @@ function openModal(title,body,full=false){
    const surfaceTo=full===true?1:0;
    if(surfaceFrom!==surfaceTo)animations.push(sheetSurfaceFade(surfaceFrom,surfaceTo,sheetDuration(height)));
    finishModalMotion(animations,generation);
-  });
+   overlay.classList.remove('modal-preparing');
+  };
+  // Keep the newly exposed overlay transparent for one painted frame so
+  // WebKit has a chance to prepare the separate panel/blur layers. No flash.
+  if(prepareEntrance)requestAnimationFrame(()=>requestAnimationFrame(startMotion));
+  else queueMicrotask(startMotion);
  }
 }
 // Category expense dialogs are bottom sheets. Only their content scrolls;
@@ -428,7 +435,7 @@ function updateTextCaret(){
  if(!f?.readOnly||!modal.contains(f)||textPad.hidden||(pinnedCategoryPad(f)&&!f.classList.contains('textpad-active'))){textCaret.hidden=true;return}
  // The custom caret lives outside the panel. Avoid measuring layout at
  // every frame while the panel moves; the completion measures its final position.
- if(sheetMotionActive()||expenseSheetClosing){textCaret.hidden=true;return}
+ if(sheetMotionActive()||expenseSheetClosing||overlay.classList.contains('modal-preparing')){textCaret.hidden=true;return}
  const [start,end]=textSelection(f);
  const {c,r,left,right,width,textOffset}=measureTextField(f),m=modal.getBoundingClientRect(),o=overlay.getBoundingClientRect();
  if(r.bottom<=m.top||r.top>=m.bottom){textCaret.hidden=true;return}
