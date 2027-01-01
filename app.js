@@ -673,10 +673,14 @@ function header(title,deferred=false){
  const refresh=`<button class="icon-btn" data-action="refresh" aria-label="Обновить" ${refreshing?'disabled':''}>${ico('refresh')}</button>`;
  return `<header class="head${deferred?' saving-head':!balance?' no-header-action':''}"><div><h1>${esc(title)}</h1>${balance?`<div class="subtle">${balanceRefreshHeader()}</div>`:''}</div>${deferred?`<div class="head-actions">${button(ico('plus'),'saving-add','icon-btn','aria-label="Добавить накопление"')}${button(ico('link'),'saving-link-menu','icon-btn','aria-label="Связать с Monobank"')}${refresh}</div>`:balance?refresh:''}</header>`;
 }
-function diff(c){const d=c.difference,code=currency(),n=moneyIn(d,'UAH',code,state.rates);
- // Use the displayed precision for the badge only; keep the actual difference for accounting.
- const zero=n===null?d===0:Math.abs(n)<.5*10**-(showCents(code)?2:0);
- return `<button class="difference ${zero?'zero':d>0?'green':''}" data-action="difference"><span>Разница</span><strong>${fmt(d,'UAH',currency(),true)}</strong></button>`}
+// Use display precision for the status only; keep the actual difference for accounting.
+function differenceDisplaysZero(d,code=currency()){
+ const n=moneyIn(d,'UAH',code,state.rates);
+ return n===null?d===0:Math.abs(n)<.5*10**-(showCents(code)?2:0);
+}
+function diff(c){const d=c.difference;
+ if(differenceDisplaysZero(d))return '<button class="difference zero" data-action="difference" aria-label="Баланс сходится. Подробнее о разнице"><strong>Баланс сходится</strong></button>';
+ return `<button class="difference ${d>0?'green':''}" data-action="difference"><span>Разница</span><strong>${fmt(d,'UAH',currency(),true)}</strong></button>`}
 // Shared pager motion for the balance and income dots, and future dot pagers.
 const PAGER_MOTION=Object.freeze({
  dotsMs:240,dotsEase:'cubic-bezier(.4,0,.2,1)',
@@ -1453,7 +1457,12 @@ function blockedManualStorage(x){
  return true
 }
 function showKeypad(id){const x=state.storages.find(x=>x.id===id);if(!x||blockedManualStorage(x))return;keypadId=id;keypadValue=valueInput(calculate(state).m.balances[id]||0);openModal(x.name,`<div class="amount-display" id="keypad-value">${esc(keypadValue)} ₴</div>${keypadHtml('keypad')}<div class="button-row">${button('Очистить','keypad-clear','secondary')}${button('OK','keypad-save','solid','data-keypad-save-label="OK"')}</div>`)}
-let baseDiff=0;function showDifference(){const c=calculate(state);baseDiff=c.difference;if(c.difference>=0){openModal('Разница',`<div class="amount-display">${fmt(c.difference,'UAH',currency(),true)}</div><p class="small-note">${c.difference===0?'Баланс сошёлся.':'Положительная разница не является автоматическим доходом. Проверьте остатки, расходы и подтверждение поступлений.'}</p>${c.m.allocations.length?button('Отменить последнее распределение','undo-allocation','secondary'):''}${button('Закрыть','close')}`);return}openModal('Распределить расход',`<div class="amount-display">${fmt(c.difference)}</div><div id="splits"></div>${button('+ Ещё категория','split-add','secondary')}<p class="small-note">Суммы в гривнах. Можно распределить часть, оставив остаток разницы.</p>${button('Записать расход','split-save')}${c.m.allocations.length?button('Отменить прошлое распределение','undo-allocation','link-btn'):''}`);addSplit(Math.abs(c.difference))}
+// Reveal the exact amount inside an actionable form when the badge rounded it to zero.
+function differenceFormAmount(d){const code=currency();
+ if(d!==0&&(differenceDisplaysZero(d,code)||moneyIn(d,'UAH',code,state.rates)===null))return (d>0?'+':'')+fmtNum(d/100,2)+' ₴';
+ return fmt(d,'UAH',code,true);
+}
+let baseDiff=0;function showDifference(){const c=calculate(state);baseDiff=c.difference;if(c.difference>=0){openModal('Разница',`<div class="amount-display">${differenceFormAmount(c.difference)}</div><p class="small-note">${c.difference===0?'Баланс сошёлся.':'Положительная разница не является автоматическим доходом. Проверьте остатки, расходы и подтверждение поступлений.'}</p>${c.m.allocations.length?button('Отменить последнее распределение','undo-allocation','secondary'):''}${button('Закрыть','close')}`);return}openModal('Распределить расход',`<div class="amount-display">${differenceFormAmount(c.difference)}</div><div id="splits"></div>${button('+ Ещё категория','split-add','secondary')}<p class="small-note">Суммы в гривнах. Можно распределить часть, оставив остаток разницы.</p>${button('Записать расход','split-save')}${c.m.allocations.length?button('Отменить прошлое распределение','undo-allocation','link-btn'):''}`);addSplit(Math.abs(c.difference))}
 function addSplit(v=0){const holder=modal.querySelector('#splits');if(!holder)return;const cats=calculate(state).m.cats;holder.insertAdjacentHTML('beforeend',`<div class="split-row"><select aria-label="Категория">${cats.map(x=>`<option value="${esc(x.id)}">${esc(GROUPS[x.group]+' / '+x.name)}</option>`).join('')}</select><input aria-label="Сумма" inputmode="decimal" value="${esc(valueInput(v))}"></div>`)}
 let editorGroup=0,editorTab='edit',editorFolder=null,editorDrag=null;
 function showCategoryEditorMenu(){showCategoryEditor()}
