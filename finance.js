@@ -1,5 +1,22 @@
 // All persisted accounting amounts use integer minor units (UAH kopiykas).
 export const SCHEMA=1;
+// Presentation preference only. Preserve older snapshots: true meant all
+// currencies; missing/false meant none. Currency roles follow settings.
+export const CENTS_MODES=Object.freeze(['none','all','primary','secondary']);
+export function centsMode(settings){
+ const value=settings.showCents;
+ return value===true?'all':value==='primary'||value==='secondary'||value==='all'?value:'none';
+}
+export function showCurrencyCents(settings,code){
+ const mode=centsMode(settings);
+ return mode==='all'||(mode==='primary'||mode==='secondary')&&settings[mode]===code;
+}
+export function setCentsMode(settings,mode){
+ if(!CENTS_MODES.includes(mode))throw Error('Выберите режим отображения копеек');
+ if(mode==='none')delete settings.showCents;
+ else settings.showCents=mode==='all'?true:mode;
+}
+
 export const GROUPS=['Необходимое','Желания','Накопления'];
 export const uid=()=>globalThis.crypto?.randomUUID?.()??`${Date.now()}-${Math.random().toString(36).slice(2)}`;
 export const minor=v=>{const n=Number(String(v).replace(/\s/g,'').replace(',','.'));if(!Number.isFinite(n)||Math.abs(n)>1e11)throw Error('Некорректная сумма');return Math.round(n*100)};
