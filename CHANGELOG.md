@@ -1,9 +1,13 @@
 # Changelog
 
-## Unreleased
+## v1.2.1 — 2027-01-01
 
 - Ordinary categories with an entered zero overall plan automatically become temporary, including existing categories on reopening; a positive overall plan restores permanent status. Preserve existing spending, detailed records, and the dynamic-category formula. Unconfigured starter plans remain unset until edited.
 - Suppressed the native tap flash on both temporary-category input rows.
+- The income list now displays #Прочее instead of #без_тега for an empty tag, without modifying stored tags.
+- Validation: 80 automated tests and synthetic mobile checks for temporary-category conversion, input focus and income labels.
+
+Rollback snapshot: [v1.2.0](https://github.com/okharchenkowork/f-recount/releases/tag/v1.2.0).
 
 ## v1.2.0 — 2027-01-01
 
