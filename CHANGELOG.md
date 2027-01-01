@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Swipe a folder left to create a temporary, general-expense category with a name and monthly plan only. It participates in the monthly totals with a zero overall plan, is restricted in the category editor, becomes permanent when a positive overall plan is saved, and is removed from the selected month on manual monthly reset. Temporary categories do not carry into a new month.
+- Swipe a category right to close the remaining monthly expense and swipe again to undo the closure, restoring the previous manual amount without modifying detailed records. The undo is invalidated if the recorded amount or monthly plan is subsequently changed.
+- Validation: 75 automated tests and a synthetic mobile touch workflow covering creation, keyboard switching, closing, undo, restricted metadata and conversion.
+
 ## v1.1.0 — 2027-01-01
 
 Stable release of the current F.Recount interface and accounting functionality.

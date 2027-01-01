@@ -108,7 +108,11 @@ export function month(s,date=dayOf(s)){
  // Recurring income and category accounting carry forward independently.
  // Actual expenses and receipt flags remain until the user explicitly resets
  // the open month. Preserve existing recurrence and balance rules.
- s.months[key]={balances:Object.fromEntries(s.storages.map(x=>[x.id,0])),income:source.income.filter(x=>x.recurring).map(x=>({...structuredClone(x),id:uid(),date:`${key}-${String(Math.min(Number(x.date.slice(-2)),daysInMonth(key))).padStart(2,'0')}`})),cats:structuredClone(source.cats),...(Array.isArray(source.categoryFolders)?{categoryFolders:structuredClone(source.categoryFolders)}:{}),...(source.categoryRootOrder?{categoryRootOrder:structuredClone(source.categoryRootOrder)}:{}),allocations:structuredClone(source.allocations||[])};return s.months[key];
+ s.months[key]={balances:Object.fromEntries(s.storages.map(x=>[x.id,0])),income:source.income.filter(x=>x.recurring).map(x=>({...structuredClone(x),id:uid(),date:`${key}-${String(Math.min(Number(x.date.slice(-2)),daysInMonth(key))).padStart(2,'0')}`})),cats:structuredClone(source.cats),...(Array.isArray(source.categoryFolders)?{categoryFolders:structuredClone(source.categoryFolders)}:{}),...(source.categoryRootOrder?{categoryRootOrder:structuredClone(source.categoryRootOrder)}:{}),allocations:structuredClone(source.allocations||[])};
+ const next=s.months[key],temporaryIds=new Set(next.cats.filter(c=>c.temporary===true).map(c=>c.id));
+ if(temporaryIds.size){ensureFolderCatalogue(next);next.cats=next.cats.filter(c=>!temporaryIds.has(c.id));next.allocations=next.allocations.map(a=>({...a,entries:a.entries.filter(e=>!temporaryIds.has(e.categoryId))})).filter(a=>a.entries.length);pruneCategoryOrder(next,temporaryIds)}
+ for(const c of next.cats)delete c.swipeClose;
+ return next;
 }
 // Reset only the selected month, never any earlier or later ledger. Keep
 // planned income, budgets, dynamic settings, balances and account bindings.
@@ -116,7 +120,9 @@ export function resetMonthAccounting(s,date=dayOf(s)){
  validate(s);
  const next=structuredClone(s),m=month(next,date);
  for(const entry of m.income)entry.received=false;
- for(const category of m.cats){category.spent=0;category.details=[]}
+ const temporaryIds=new Set(m.cats.filter(c=>c.temporary===true).map(c=>c.id));
+ if(temporaryIds.size){ensureFolderCatalogue(m);m.cats=m.cats.filter(c=>!temporaryIds.has(c.id));pruneCategoryOrder(m,temporaryIds)}
+ for(const category of m.cats){category.spent=0;category.details=[];delete category.swipeClose}
  m.allocations=[];
  return next;
 }
@@ -154,6 +160,18 @@ export function reorderCategoryLevel(m,group,folder,order){
 }
 function ensureFolderCatalogue(m){
  m.categoryFolders=GROUPS.flatMap((_,group)=>categoryFolders(m,group).map(name=>({group,name})));
+}
+function pruneCategoryOrder(m,ids){
+ if(m.categoryRootOrder)for(const group of Object.keys(m.categoryRootOrder))m.categoryRootOrder[group]=m.categoryRootOrder[group].filter(id=>!id.startsWith('c:')||!ids.has(id.slice(2)));
+}
+export function addTemporaryCategory(m,{group,folder,name,budget}){
+ name=String(name??'').trim();
+ if(!name)throw Error('Укажите название');
+ if(!Number.isSafeInteger(budget)||budget<0)throw Error('Проверьте сумму плана');
+ if(!folder||!categoryFolders(m,group).includes(folder))throw Error('Папка не найдена');
+ ensureFolderCatalogue(m);
+ const c={id:uid(),name,group,section:folder,spent:0,budget,target:0,details:[],expenseMode:'general',temporary:true};
+ m.cats.push(c);return c;
 }
 export function updateCategoryFolder(m,group,oldName,newName){
  newName=newName.trim();
@@ -196,6 +214,8 @@ export function reorderCategoryItems(m,group,kind,order){
 // Switching type preserves the current monthly amount and all expense records.
 // The existing daily formula remains the dynamic implementation.
 export function setCategoryKind(c,kind,mode,key){
+ if(c.temporary===true){if(kind!=='ordinary'||mode!=='general')throw Error('Временная категория поддерживает только общий расход');return}
+ if((!!c.food)!==(kind==='dynamic')||(!c.food&&c.expenseMode!==mode))delete c.swipeClose;
  if(kind==='dynamic'&&!c.food){
   const monthly=budgetFor(c,key);
   c.food=structuredClone(c.foodPreset||{daily:0,people:1,extra:0,period:3});
@@ -217,19 +237,20 @@ export function categoryForecastDate(c,date){
 export function dynamicBase(c,key){return c.food.daily*c.food.people*daysInMonth(key)}
 export function budgetFor(c,key){return c.food?dynamicBase(c,key)+c.food.extra:c.budget}
 // Dynamic overall plan is the recurring daily norm, excluding the one-off extra.
-export function targetFor(c,key){return c.food?dynamicBase(c,key):(c.target??0)}
+export function targetFor(c,key){return c.food?dynamicBase(c,key):(c.temporary===true?0:(c.target??0))}
 // A dynamic category has one visible spending total. Keep older detailed records
 // and allocations intact while editing the aggregate.
 export function setDynamicSpent(c,total){
  if(!c.food||!Number.isSafeInteger(total)||total<0)throw Error('Проверьте сумму расходов');
  const historical=c.details.reduce((a,x)=>a+x.amount,0);
  if(total<historical)throw Error('Сумма меньше ранее записанных расходов. Для их изменения временно выберите обычную категорию.');
- c.spent=total-historical;
+ setCategorySpent(c,total-historical);
 }
 
 // Both plans are stored in minor units. Food keeps its existing daily formula.
 export function setCategoryPlans(c,monthly,target,key){
  if(!Number.isSafeInteger(monthly)||monthly<0||!Number.isSafeInteger(target)||target<0)throw Error('Проверьте суммы планов');
+ if(c.swipeClose&&monthly!==budgetFor(c,key))delete c.swipeClose;
  if(c.food){
   if(monthly!==budgetFor(c,key)){
    const units=c.food.people*daysInMonth(key);
@@ -240,6 +261,7 @@ export function setCategoryPlans(c,monthly,target,key){
   }
  }else c.budget=monthly;
  c.target=target;
+ if(c.temporary===true&&target>0)delete c.temporary;
 }
 export const spentFor=c=>c.spent+c.details.reduce((a,b)=>a+b.amount,0);
 // Show the next N days' daily norm plus the current month's accrued daily
@@ -260,11 +282,27 @@ export function dynamicPeriod(c,date){
 
 // Closing a budget records only the outstanding amount in manual expenses.
 // It never overwrites detailed expenses or reduces already recorded spending.
+export function setCategorySpent(c,value){
+ if(!Number.isSafeInteger(value)||value<0)throw Error('Проверьте сумму расходов');
+ if(c.spent!==value)delete c.swipeClose;
+ c.spent=value;
+}
+export function canUndoCategoryClose(c,key){
+ const u=c.swipeClose;
+ return !!u&&[u.before,u.after,u.total,u.budget].every(Number.isSafeInteger)&&u.before>=0&&u.after>u.before&&c.spent===u.after&&spentFor(c)===u.total&&budgetFor(c,key)===u.budget;
+}
+export function undoCategoryClose(c,key){
+ if(!canUndoCategoryClose(c,key))throw Error('Расход изменился. Отмена недоступна.');
+ const amount=c.swipeClose.after-c.swipeClose.before;
+ c.spent=c.swipeClose.before;delete c.swipeClose;return amount;
+}
 export function closeCategoryBudget(c,key){
  const remaining=budgetFor(c,key)-spentFor(c);
  if(!Number.isSafeInteger(remaining)||!Number.isSafeInteger(c.spent))throw Error('Проверьте суммы категории');
  if(remaining<=0)return 0;
+ const before=c.spent;
  c.spent+=remaining;
+ c.swipeClose={before,after:c.spent,total:spentFor(c),budget:budgetFor(c,key)};
  return remaining;
 }
 
@@ -281,7 +319,7 @@ export function incomeGroups(list,by='source') {const map=new Map();for(const x 
 export function distribute(s,entries,expectedDifference,date=dayOf(s)) {
  const c=calculate(s,date);if(c.difference!==expectedDifference)throw Error('Разница изменилась. Проверьте распределение заново.');if(expectedDifference>=0)throw Error('Распределение применяется к неучтённому расходу.');
  const total=entries.reduce((a,x)=>a+x.amount,0);if(!Number.isSafeInteger(total)||total<=0||total>-expectedDifference)throw Error('Сумма распределения должна быть не больше расхода.');if(entries.some(e=>!Number.isSafeInteger(e.amount)||e.amount<=0||!c.m.cats.some(x=>x.id===e.categoryId)))throw Error('Проверьте суммы и категории.');
- const id=uid();for(const x of entries){const item=c.m.cats.find(y=>y.id===x.categoryId);item.details.push({id:uid(),date,amount:x.amount,note:'Сверка баланса',allocationId:id});}c.m.allocations.push({id,date,base:expectedDifference,entries:structuredClone(entries)});return calculate(s,date).difference;
+ const id=uid();for(const x of entries){const item=c.m.cats.find(y=>y.id===x.categoryId);delete item.swipeClose;item.details.push({id:uid(),date,amount:x.amount,note:'Сверка баланса',allocationId:id});}c.m.allocations.push({id,date,base:expectedDifference,entries:structuredClone(entries)});return calculate(s,date).difference;
 }
 // Delete one detailed expense and, if it participates in a balance allocation,
  // keep the remaining allocation entries consistent with the ledger.
@@ -298,10 +336,10 @@ export function removeCategoryDetail(m,categoryId,entryId){
    if(!allocation.entries.length)m.allocations=m.allocations.filter(a=>a!==allocation);
   }
  }
- c.details.splice(index,1);
+ delete c.swipeClose;c.details.splice(index,1);
  return d.amount;
 }
-export function undoAllocation(s,date=dayOf(s)){const m=month(s,date),a=m.allocations.pop();if(!a)return false;for(const c of m.cats)c.details=c.details.filter(x=>x.allocationId!==a.id);return true}
+export function undoAllocation(s,date=dayOf(s)){const m=month(s,date),a=m.allocations.pop();if(!a)return false;for(const c of m.cats){if(c.details.some(x=>x.allocationId===a.id))delete c.swipeClose;c.details=c.details.filter(x=>x.allocationId!==a.id)}return true}
 export function moneyIn(value,from,to,rates){if(from===to)return value/100;const a=rates.values[from],b=rates.values[to];return a>0&&b>0?value/100*a/b:null;}
 // Savings entries retain their original block and entry identities. Grouping is
 // a presentation only, including legacy currencies and duplicate blocks.

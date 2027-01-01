@@ -822,3 +822,8 @@ html.nav-page-motion,html.nav-page-motion body{overflow-x:clip}
 
 /* Keep scroll anchoring from moving the heading as a shorter page arrives. */
 html.pager-scroll-settling,html.pager-scroll-settling body,html.pager-scroll-settling #app{overflow-anchor:none;scroll-behavior:auto}
+
+/* Folder headers use the same swipe mechanics and preserve their original geometry. */
+.category-toggle.folder-toggle{padding:0;touch-action:pan-y pinch-zoom}
+.folder-swipe{width:100%}
+.category-card .folder-row{padding:13px 0;min-height:0;cursor:pointer}
