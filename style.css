@@ -762,3 +762,12 @@ html.portrait-blocked #refresh-status,html.portrait-blocked #toast{visibility:hi
 /* The entering page must not create a horizontal scroll range or escape its
    portrait frame. This is only active during the brief compositor animation. */
 html.nav-page-motion,html.nav-page-motion body{overflow-x:clip}
+
+/* Highlight only the two headline figures of a negative summary. Background,
+   icon, spent and remainder keep their existing theme colors. */
+.summary-grid .summary-negative{--summary-negative-text:#ff9ca7}
+.summary-grid .summary-negative.active{--summary-negative-text:#ad2035}
+:root[data-theme="light"] .summary-grid .summary-negative{--summary-negative-text:#ad2035}
+:root[data-theme="dark"] .summary-grid .summary-negative{--summary-negative-text:#ff9ca7}
+.summary-grid .summary-negative .percent:not(.percent-unavailable),
+.summary-grid .summary-negative .stats-total strong{color:var(--summary-negative-text)}
