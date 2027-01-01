@@ -232,6 +232,7 @@ function openModal(title,body,full=false){
  const surfaceFrom=visible?Number(getComputedStyle(modalFullSurface).opacity):0;
  stopPageMotion();
  stopPagerTransitions();
+ finishBalanceScroll(true);
  stopExpenseSheetMotion();
  hideTextPad();
  cancelPendingPullRefresh();
@@ -677,7 +678,8 @@ function diff(c){let d=c.difference;return `<button class="difference ${d>0?'gre
 const PAGER_MOTION=Object.freeze({
  dotsMs:240,dotsEase:'cubic-bezier(.4,0,.2,1)',
  outMs:85,outEase:'ease-in',inMs:155,inEase:'ease-out',
- heightMs:300,heightEase:'cubic-bezier(.25,.65,.35,1)'
+ heightMs:300,heightEase:'cubic-bezier(.25,.65,.35,1)',
+ returnTopMs:300,returnTopProgress:t=>t*t*(3-2*t)
 });
 const pagerTransitions=new Map(),pagerIndicatorAnimations=new WeakMap();
 const pagerMotionAllowed=()=>typeof app.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -778,7 +780,7 @@ function navigate(next){
  if(!NAV_ITEMS.some(([p])=>p===next))return;
  const changed=next!==screen;
  const direction=Math.sign(NAV_ITEMS.findIndex(([p])=>p===next)-NAV_ITEMS.findIndex(([p])=>p===screen));
- stopPageMotion();stopPagerTransitions();cancelPendingPullRefresh();
+ stopPageMotion();stopPagerTransitions();finishBalanceScroll(true);cancelPendingPullRefresh();
  if(navMotion){navMotion.cancel();navMotion=null}
  screen=next;
  if(screen==='balance'){balancePage=0;incomePage=0}
@@ -849,14 +851,55 @@ function balancePagerParts(){
  // Keep the Balance header, refresh control and pagination dots fixed.
  return [...app.querySelectorAll('.funds-summary > :not(.dots),.balance-storages,.difference,.income-card,.operations-card,.savings-grid,.head-actions > :not([data-action="refresh"])')];
 }
+// Preserve the outgoing scroll range until the header has glided back to
+// its resting top position. A much shorter savings page must not clamp Y
+// in the same frame that its DOM replaces Balance.
+let balanceScrollJob=null;
+function finishBalanceScroll(toTop=false){
+ const job=balanceScrollJob;
+ if(!job)return;
+ balanceScrollJob=null;cancelAnimationFrame(job.frame);
+ if(toTop)window.scrollTo(0,0);
+ app.style.minHeight=job.originalMinHeight;
+ root.classList.remove('pager-scroll-settling');
+ if(toTop)setEdgeBacking('top');
+}
+function commitBalancePage(next){
+ const y=scrollPosition(),animated=y>0&&pagerMotionAllowed();
+ if(!animated){
+  finishBalanceScroll(true);
+  balancePage=next;render('balance-page');window.scrollTo(0,0);setEdgeBacking('top');return;
+ }
+ // A fast reverse swipe can reuse the reserved space without unlocking it
+ // (which would otherwise momentarily clamp the shorter page).
+ const previous=balanceScrollJob;
+ if(previous)cancelAnimationFrame(previous.frame);
+ const originalMinHeight=previous?.originalMinHeight??app.style.minHeight;
+ const job={frame:0,originalMinHeight};
+ balanceScrollJob=job;
+ root.classList.add('pager-scroll-settling');
+ app.style.minHeight=Math.ceil(Math.max(app.scrollHeight,innerHeight+y+2))+'px';
+ try{
+  balancePage=next;render('balance-page');
+  window.scrollTo(0,y);
+ }catch(error){finishBalanceScroll(true);throw error}
+ let started=null;
+ const step=now=>{
+  if(balanceScrollJob!==job)return;
+  if(started===null)started=now;
+  const progress=Math.min(1,(now-started)/PAGER_MOTION.returnTopMs);
+  window.scrollTo(0,y*(1-PAGER_MOTION.returnTopProgress(progress)));
+  if(progress<1)job.frame=requestAnimationFrame(step);
+  else finishBalanceScroll(true);
+ };
+ job.frame=requestAnimationFrame(step);
+}
 function setBalancePage(next){
  if(screen!=='balance'||(next!==0&&next!==1))return;
  stopPageMotion();cancelPendingPullRefresh();
  // Settle an income transition before its entire card goes away.
  if(pagerTransitions.has('income-page')){const job=pagerTransitions.get('income-page');if(!job.committed)commitIncomePage(job.next);cancelPagerTransition('income-page')}
- switchDotPage('balance-page',next,balancePagerParts,()=>{
-  balancePage=next;render('balance-page');window.scrollTo(0,0);setEdgeBacking('top');
- });
+ switchDotPage('balance-page',next,balancePagerParts,()=>commitBalancePage(next));
 }
 function balanceHtml(c){if(balancePage===1)return savingsHtml();const m=c.m;
  const sorted=[...m.income].sort((a,b)=>sort==='amount'?b.amount-a.amount:sort==='source'?a.source.localeCompare(b.source,'ru')||a.date.localeCompare(b.date):sort==='tag'?a.tag.localeCompare(b.tag,'ru')||a.date.localeCompare(b.date):a.date.localeCompare(b.date));
@@ -2017,6 +2060,7 @@ function updateEdgeBacking(){
 window.addEventListener('scroll',updateEdgeBacking,{passive:true});
 window.addEventListener('resize',updateEdgeBacking,{passive:true});
 window.addEventListener('wheel',e=>{
+ if(Math.abs(e.deltaY)>Math.abs(e.deltaX))finishBalanceScroll();
  if(overlay.hidden&&Math.abs(e.deltaY)>Math.abs(e.deltaX))setEdgeBacking(e.deltaY>0?'bottom':'top');
 },{passive:true});
 // Refresh is an independent gesture: it must begin at the resting top
@@ -2037,6 +2081,7 @@ app.addEventListener('touchmove',e=>{
  if(!touch||e.touches.length!==1)return;
  const p=e.touches[0],dx=p.clientX-touch.x,dy=p.clientY-touch.y,step=p.clientY-touch.lastY;
  if(Math.abs(dy)>=4&&Math.abs(dy)>Math.abs(dx)*1.3){
+  finishBalanceScroll();
   if(Math.abs(step)>=1){touch.edge=step>0?'top':'bottom';setEdgeBacking(touch.edge==='top'&&scrollPosition()<=innerHeight?'top':'bottom')}
   if(dy<0||scrollPosition()>1)touch.refreshEligible=false;
   if(Math.abs(dy)>=12){

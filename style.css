@@ -814,3 +814,6 @@ html.nav-page-motion,html.nav-page-motion body{overflow-x:clip}
 .dots[data-pager]>button{width:var(--pager-dot-width)}
 .dots[data-pager]>button.active{width:var(--pager-active-width)}
 .pager-fading-out{pointer-events:none}
+
+/* Keep scroll anchoring from moving the heading as a shorter page arrives. */
+html.pager-scroll-settling,html.pager-scroll-settling body,html.pager-scroll-settling #app{overflow-anchor:none;scroll-behavior:auto}
