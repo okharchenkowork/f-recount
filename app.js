@@ -134,26 +134,39 @@ overlay.prepend(modalShade,modalFullSurface);
 let expenseSheetMotion=[],expenseSheetGeneration=0,expenseSheetClosing=false;
 const expenseMotionAllowed=()=>typeof modal.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sheetMotionActive=()=>expenseSheetMotion.some(a=>a.pending||a.playState==='running');
-// Opening uses a medium lift and a gradual reveal. The first frame is
-// transparent, and opacity builds together with movement instead of popping.
-const sheetTravel=height=>Math.min(144,Math.max(76,Math.round(height)*.22));
-const sheetDuration=height=>Math.round(sheetTravel(height)*4);
-const sheetEase='cubic-bezier(.24,.1,.36,1)';
-const sheetRevealEase='cubic-bezier(.33,0,.55,1)';
-// Keep the shorter, steady dismissal the user already approved.
-const sheetCloseTravel=height=>Math.min(104,Math.max(56,Math.round(height)*.16));
-const sheetCloseEase='linear';
+// Canonical, editable motion profile for every dialog/sheet. See MOTION.md.
+const DIALOG_MOTION=Object.freeze({
+ preparationFrames:2,
+ open:{minPx:76,maxPx:144,heightRatio:.22,msPerPx:4,easing:'cubic-bezier(.24,.1,.36,1)',
+  revealEnd:.72,revealEasing:'cubic-bezier(.33,0,.55,1)'},
+ close:{minPx:56,maxPx:104,heightRatio:.16,msPerPx:4.5,easing:'linear',minInterruptedMs:140,minInterruptedTravelPx:24},
+ backdrop:{blurPx:5,openOpacity:1,openTimeRatio:1,closeTimeRatio:1,openEasing:'cubic-bezier(.24,.1,.36,1)',closeEasing:'linear',resumeMs:400},
+ fullSurface:{openStart:.45,closeEnd:.55},
+ resize:{minMs:400,maxMs:760,msPerPx:.6,bodyFadeMaxMs:280,bodyStartOpacity:.94,bodyEasing:'ease-out'}
+});
+modalShade.style.setProperty('--dialog-blur-radius',DIALOG_MOTION.backdrop.blurPx+'px');
+modalShade.style.setProperty('--dialog-shade-opacity',DIALOG_MOTION.backdrop.openOpacity);
+const motionTravel=(height,profile)=>Math.min(profile.maxPx,Math.max(profile.minPx,Math.round(height)*profile.heightRatio));
+const sheetTravel=height=>motionTravel(height,DIALOG_MOTION.open);
+const sheetDuration=height=>Math.round(sheetTravel(height)*DIALOG_MOTION.open.msPerPx);
+const sheetCloseTravel=height=>motionTravel(height,DIALOG_MOTION.close);
+const sheetEase=DIALOG_MOTION.open.easing, sheetCloseEase=DIALOG_MOTION.close.easing;
+// Start a new overlay after the configured compositing/preparation frames.
+function afterDialogFrames(frames,callback){
+ if(frames<=0)queueMicrotask(callback);
+ else requestAnimationFrame(()=>afterDialogFrames(frames-1,callback));
+}
 function sheetPanelFade(element,from,duration,opening){
  const frames=opening
-  ?[{opacity:from,offset:0,easing:sheetRevealEase},{opacity:1,offset:.72},{opacity:1,offset:1}]
+  ?[{opacity:from,offset:0,easing:DIALOG_MOTION.open.revealEasing},{opacity:1,offset:DIALOG_MOTION.open.revealEnd},{opacity:1,offset:1}]
   :[{opacity:from,offset:0},{opacity:0,offset:1}];
  return element.animate(frames,{duration,fill:'both'});
 }
 function sheetSurfaceFade(from,to,duration){
  // Preserve the full-screen safe-area color at rest; reveal the shade on exit.
  const frames=to===1
-  ?[{opacity:from,offset:0},{opacity:from,offset:.45,easing:sheetEase},{opacity:1,offset:1}]
-  :[{opacity:from,offset:0},{opacity:0,offset:.55},{opacity:0,offset:1}];
+  ?[{opacity:from,offset:0},{opacity:from,offset:DIALOG_MOTION.fullSurface.openStart,easing:sheetEase},{opacity:1,offset:1}]
+  :[{opacity:from,offset:0},{opacity:0,offset:DIALOG_MOTION.fullSurface.closeEnd},{opacity:0,offset:1}];
  return modalFullSurface.animate(frames,{duration,fill:'both'});
 }
 function stopExpenseSheetMotion(){
@@ -190,12 +203,12 @@ function closeModal(immediate=false){
  modal.style.height=height+'px';
  textCaret.hidden=true;textHighlight.hidden=true;
  let startY=0;try{startY=new DOMMatrixReadOnly(transform).m42}catch{}
- const closeDistance=Math.max(sheetCloseTravel(height),startY+24);
- const generation=expenseSheetGeneration,duration=Math.max(140,Math.round((closeDistance-startY)*4.5));
+ const closeDistance=Math.max(sheetCloseTravel(height),startY+DIALOG_MOTION.close.minInterruptedTravelPx);
+ const generation=expenseSheetGeneration,duration=Math.max(DIALOG_MOTION.close.minInterruptedMs,Math.round((closeDistance-startY)*DIALOG_MOTION.close.msPerPx));
  const options={duration,easing:sheetCloseEase,fill:'both'};
  const slide=modal.animate([{transform},{transform:`translate3d(0,${closeDistance}px,0)`}],options);
  const panelFade=sheetPanelFade(modal,opacity,duration,false);
- const shade=modalShade.animate([{opacity:shadeOpacity},{opacity:0}],options);
+ const shade=modalShade.animate([{opacity:shadeOpacity},{opacity:0}],{...options,duration:duration*DIALOG_MOTION.backdrop.closeTimeRatio,easing:DIALOG_MOTION.backdrop.closeEasing});
  expenseSheetMotion=[slide,panelFade,shade];
  if(surfaceOpacity>0)expenseSheetMotion.push(sheetSurfaceFade(surfaceOpacity,0,duration));
  if(separatePad)expenseSheetMotion.push(textPad.animate([{transform:padTransform},{transform:'translate3d(0,'+closeDistance+'px,0)'}],options),sheetPanelFade(textPad,padOpacity,duration,false));
@@ -249,21 +262,21 @@ function openModal(title,body,full=false){
      animations.push(textPad.animate([{transform:padFrom},{transform:'translate3d(0,0,0)'}],options));
      animations.push(sheetPanelFade(textPad,resume&&hadSeparatePad?oldPadOpacity:0,duration,true));
     }
-    if(shadeFrom<1||!visible)animations.push(modalShade.animate([{opacity:shadeFrom},{opacity:1}],options));
+    if(shadeFrom<DIALOG_MOTION.backdrop.openOpacity||!visible)animations.push(modalShade.animate([{opacity:shadeFrom},{opacity:DIALOG_MOTION.backdrop.openOpacity}],{...options,duration:duration*DIALOG_MOTION.backdrop.openTimeRatio,easing:DIALOG_MOTION.backdrop.openEasing}));
    }else if(resize){
     // Internal list/form changes use one height transition; the backdrop
     // remains stationary and the entire panel does not replay its entrance.
     const newHeight=modal.getBoundingClientRect().height,difference=Math.abs(oldHeight-newHeight);
-    const duration=Math.min(760,Math.max(400,400+difference*.6));
+    const duration=Math.min(DIALOG_MOTION.resize.maxMs,Math.max(DIALOG_MOTION.resize.minMs,DIALOG_MOTION.resize.minMs+difference*DIALOG_MOTION.resize.msPerPx));
     if(difference>1)animations.push(modal.animate([{height:oldHeight+'px'},{height:newHeight+'px'}],{duration,easing:sheetEase}));
     const body=modal.querySelector('.expense-sheet-body');
-    if(body)animations.push(body.animate([{opacity:.94},{opacity:1}],{duration:Math.min(280,duration),easing:'ease-out',fill:'both'}));
+    if(body)animations.push(body.animate([{opacity:DIALOG_MOTION.resize.bodyStartOpacity},{opacity:1}],{duration:Math.min(DIALOG_MOTION.resize.bodyFadeMaxMs,duration),easing:DIALOG_MOTION.resize.bodyEasing,fill:'both'}));
    }else if(separatePad&&!hadSeparatePad){
     const duration=sheetDuration(textPad.offsetHeight);
     animations.push(textPad.animate([{transform:'translate3d(0,'+sheetTravel(textPad.offsetHeight)+'px,0)'},{transform:'translate3d(0,0,0)'}],{duration,easing:sheetEase,fill:'both'}));
     animations.push(sheetPanelFade(textPad,0,duration,true));
    }
-   if(!enter&&shadeFrom<1)animations.push(modalShade.animate([{opacity:shadeFrom},{opacity:1}],{duration:400,easing:sheetEase,fill:'both'}));
+   if(!enter&&shadeFrom<DIALOG_MOTION.backdrop.openOpacity)animations.push(modalShade.animate([{opacity:shadeFrom},{opacity:DIALOG_MOTION.backdrop.openOpacity}],{duration:DIALOG_MOTION.backdrop.resumeMs,easing:DIALOG_MOTION.backdrop.openEasing,fill:'both'}));
    // A full-screen editor keeps its original safe-area surface at rest,
    // but reveals the same blurred backdrop as the savings sheets in motion.
    const surfaceTo=full===true?1:0;
@@ -273,7 +286,7 @@ function openModal(title,body,full=false){
   };
   // Keep the newly exposed overlay transparent for one painted frame so
   // WebKit has a chance to prepare the separate panel/blur layers. No flash.
-  if(prepareEntrance)requestAnimationFrame(()=>requestAnimationFrame(startMotion));
+  if(prepareEntrance)afterDialogFrames(DIALOG_MOTION.preparationFrames,startMotion);
   else queueMicrotask(startMotion);
  }
 }

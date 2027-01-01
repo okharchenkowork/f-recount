@@ -1,4 +1,6 @@
 # F.Recount
+
+[Единый стандарт анимаций панелей (MOTION.md)](MOTION.md) — параметры, формулы, iPhone 12 и контрольные проверки.
 Personal finance Mini App — experimental v0.4 beta.
 
 - Source: https://github.com/okharchenkowork/f-recount

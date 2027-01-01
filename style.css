@@ -756,7 +756,7 @@ html.portrait-blocked #refresh-status,html.portrait-blocked #toast{visibility:hi
 /* One stationary, independently fading backdrop; do not filter or animate
    the whole overlay. The panel and keypad keep their existing dimensions. */
 #overlay,#overlay.category-editor-full{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
-#overlay>.modal-shade{position:absolute;inset:0;z-index:0;pointer-events:none;background:var(--theme-overlay,#19153496);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px)}
+#overlay>.modal-shade{position:absolute;inset:0;z-index:0;pointer-events:none;background:var(--theme-overlay,#19153496);opacity:var(--dialog-shade-opacity,1);-webkit-backdrop-filter:blur(var(--dialog-blur-radius,5px));backdrop-filter:blur(var(--dialog-blur-radius,5px))}
 #overlay>.modal-full-surface{position:absolute;inset:0;z-index:0;pointer-events:none;background:var(--surface,#fcfaff);opacity:0}
 #overlay.category-editor-full>.modal-full-surface{opacity:1}
 #overlay.modal-moving>.modal-shade,#overlay.modal-moving>.modal-full-surface{will-change:opacity}
