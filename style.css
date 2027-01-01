@@ -833,3 +833,7 @@ html.pager-scroll-settling,html.pager-scroll-settling body,html.pager-scroll-set
 .category-toggle.folder-toggle{padding:0;touch-action:pan-y pinch-zoom}
 .folder-swipe{width:100%}
 .category-card .folder-row{padding:13px 0;min-height:0;cursor:pointer}
+
+/* Prevent the WebKit tap flash on both entire temporary-category fields,
+   including their text labels. Preserve the existing thin active-field border. */
+.modal .temporary-sheet-body .income-entry-field,.modal .temporary-sheet-body .income-entry-field *{-webkit-tap-highlight-color:transparent}

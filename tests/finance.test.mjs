@@ -43,7 +43,7 @@ test('closing a category records only remaining expenses and is idempotent',()=>
 test('independent group catalogue and category sorting preserve amounts and carry forward',async()=>{
  const {categoryFolders,updateCategoryFolder,assignCategoryFolder,reorderCategoryItems,removeCategoryFolder,setCategoryKind}=await import('../finance.js');
  const s=fixture(),m=month(s,'2026-12-25'),x=m.cats[1];
- x.spent=2600;x.details=[{id:'d',amount:1500}];x.budget=5000;
+ x.spent=2600;x.details=[{id:'d',amount:1500}];x.budget=5000;x.target=5000;
  const initial=calculate(s,'2026-12-25').expenses;
  const legacy=categoryFolders(m,0);assert.equal(legacy.length,3);
  assert.equal(m.categoryFolders,undefined);
@@ -157,7 +157,7 @@ test('new profiles have only the neutral, empty starter template',async()=>{
  assert.deepEqual(categoryRootItems(m,0),['c:food','f:Коммуналка и подписки','f:Уход и гигиена','f:Другое необходимое']);
  assert.deepEqual(m.cats[0].food,{daily:0,people:0,extra:0,period:0});
  assert.deepEqual(m.cats.filter(x=>x.expenseMode==='detailed').map(x=>x.name),['Другое','Мелкие расходы']);
- assert.ok(m.cats.every(x=>x.spent===0&&x.budget===0&&x.target===0&&x.details.length===0));
+ assert.ok(m.cats.every(x=>x.spent===0&&x.budget===0&&(x.food?x.target===0:x.target===null)&&x.details.length===0));
  const c=calculate(s,'2026-12-25');assert.equal(c.planned,0);assert.equal(c.expected,0);assert.equal(c.difference,0);
  s.settings.incomeRecipients[1]='Семья';m.cats[1].name='Аренда';
  const jan=month(s,'2027-01-01');assert.equal(jan.cats[1].name,'Аренда');assert.equal(incomeRecipients(s)[1],'Семья');

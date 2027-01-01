@@ -93,3 +93,8 @@ test('reset is an intentional ledger revision and round-trips as an empty templa
  assert.deepEqual(month(restored,'2026-11-01').cats,[]);
  assert.deepEqual(snapshot.parents,['previous-revision']);
 });
+
+test('old pristine starter ledger stays clean until actual user changes',()=>{
+ const s=state();for(const c of s.months['2026-12'].cats)if(c.target===null)c.target=0;
+ assert.equal(hasLocalEdits(s),false);s.months['2026-12'].cats[1].budget=10;assert.equal(hasLocalEdits(s),true);
+});

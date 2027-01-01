@@ -78,7 +78,7 @@ export function updateIncomeRecipients(s,rows){
 // The legacy seed is used only for compatibility with pre-existing profiles
 // and the pristine-local-database check. New profiles always use the neutral seed.
 export function initialState(date=localDay(),legacy=false) {
- const cat=(id,name,group,section='',extra={})=>({id,name,group,section,spent:0,budget:0,target:0,details:[],...extra});
+ const cat=(id,name,group,section='',extra={})=>({id,name,group,section,spent:0,budget:0,target:extra.food?0:null,details:[],...extra});
  const cats=legacy
   ? [cat('food','Продукты',0,'',{food:{daily:0,people:2,extra:0,period:3}}),...['Жильё','Телефоны','iCloud','Duolingo','Spotify','Интернет','Проезд'].map((n,i)=>cat('u'+i,n,0,'Коммунальные / подписки')),...['Мелкие расходы','Я','Катя'].map((n,i)=>cat('h'+i,n,0,'Уход / гигиена')),...['Мелкие расходы','Ребёнок','Одежда','Здоровье','Подарки'].map((n,i)=>cat('n'+i,n,0,'Другое необходимое')),cat('w0','Без категории',1),cat('s0','Без категории',2)]
   : [cat('food','Продукты',0,'',{food:{daily:0,people:0,extra:0,period:0}}),
@@ -102,14 +102,26 @@ export function resetFinancialData(s,date=dayOf(s)){
   rates:structuredClone(s.rates),lastRefresh:null,created:date};
 }
 
+// A zero *entered* overall plan makes an ordinary category temporary.
+// Unconfigured starter/new categories have null, not an entered zero; dynamic
+// categories calculate their own overall plan and retain their daily settings.
+// Never discard existing detail records or allocations during conversion.
+export function normalizeTemporaryCategory(c){
+ if(c.food){delete c.temporary;return c}
+ if(c.target===0||c.temporary===true&&c.target==null){
+  c.target=0;c.temporary=true;c.expenseMode='general';
+ }else if(c.temporary===true)delete c.temporary;
+ return c;
+}
+function normalizeTemporaryMonth(m){for(const c of m.cats)normalizeTemporaryCategory(c);return m}
 export function month(s,date=dayOf(s)){
- const key=monthOf(date);if(s.months[key])return s.months[key];
+ const key=monthOf(date);if(s.months[key])return normalizeTemporaryMonth(s.months[key]);
  const previous=Object.keys(s.months).sort().filter(k=>k<key).at(-1);const source=previous?s.months[previous]:s.settings.emptyStarter===true?emptyMonth(s.storages):initialState(date,!Array.isArray(s.settings.incomeRecipients)).months[key];
  // Recurring income and category accounting carry forward independently.
  // Actual expenses and receipt flags remain until the user explicitly resets
  // the open month. Preserve existing recurrence and balance rules.
  s.months[key]={balances:Object.fromEntries(s.storages.map(x=>[x.id,0])),income:source.income.filter(x=>x.recurring).map(x=>({...structuredClone(x),id:uid(),date:`${key}-${String(Math.min(Number(x.date.slice(-2)),daysInMonth(key))).padStart(2,'0')}`})),cats:structuredClone(source.cats),...(Array.isArray(source.categoryFolders)?{categoryFolders:structuredClone(source.categoryFolders)}:{}),...(source.categoryRootOrder?{categoryRootOrder:structuredClone(source.categoryRootOrder)}:{}),allocations:structuredClone(source.allocations||[])};
- const next=s.months[key],temporaryIds=new Set(next.cats.filter(c=>c.temporary===true).map(c=>c.id));
+ const next=normalizeTemporaryMonth(s.months[key]),temporaryIds=new Set(next.cats.filter(c=>c.temporary===true).map(c=>c.id));
  if(temporaryIds.size){ensureFolderCatalogue(next);next.cats=next.cats.filter(c=>!temporaryIds.has(c.id));next.allocations=next.allocations.map(a=>({...a,entries:a.entries.filter(e=>!temporaryIds.has(e.categoryId))})).filter(a=>a.entries.length);pruneCategoryOrder(next,temporaryIds)}
  for(const c of next.cats)delete c.swipeClose;
  return next;
@@ -224,6 +236,7 @@ export function setCategoryKind(c,kind,mode,key){
   c.budget=budgetFor(c,key);c.foodPreset=structuredClone(c.food);delete c.food;
  }
  if(!c.food)c.expenseMode=mode==='detailed'?'detailed':'general';else delete c.expenseMode;
+ normalizeTemporaryCategory(c);
 }
 // The forecast horizon is a calendar date relative to the selected working day.
 export function categoryForecastDate(c,date){
@@ -261,7 +274,7 @@ export function setCategoryPlans(c,monthly,target,key){
   }
  }else c.budget=monthly;
  c.target=target;
- if(c.temporary===true&&target>0)delete c.temporary;
+ normalizeTemporaryCategory(c);
 }
 export const spentFor=c=>c.spent+c.details.reduce((a,b)=>a+b.amount,0);
 // Show the next N days' daily norm plus the current month's accrued daily

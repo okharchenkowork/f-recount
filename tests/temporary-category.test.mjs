@@ -37,3 +37,32 @@ test('editing actual spend or plans invalidates old undo; ordinary full spending
  closeCategoryBudget(x,key);setCategoryPlans(x,110000,0,key);assert.ok(!canUndoCategoryClose(x,key));
  closeCategoryBudget(x,key);assert.ok(canUndoCategoryClose(x,key));const reset=resetMonthAccounting(s,date);assert.ok(!reset.months[key].cats.some(c=>c.id===x.id));
 });
+
+test('zero overall plan converts existing ordinary categories even with detailed records; positive restores permanent',()=>{
+ const s=fixture(),m=month(s,date),x=m.cats.find(c=>c.id==='h1'),dynamic=m.cats.find(c=>c.food);
+ const before=structuredClone(dynamic);
+ Object.assign(x,{target:0,budget:100000,spent:12345,details:[{id:'d',amount:555,note:'record',date}]});
+ const entries=structuredClone(x.details);
+ assert.equal(month(s,date).cats.find(c=>c.id===x.id).temporary,true);
+ assert.equal(x.expenseMode,'general');assert.deepEqual(x.details,entries);assert.equal(spentFor(x),12900);
+ assert.equal(x.budget,100000);assert.deepEqual(dynamic,before);
+ assert.throws(()=>setCategoryKind(x,'ordinary','detailed',key));
+ setCategoryPlans(x,100000,50000,key);assert.equal(x.temporary,undefined);
+ setCategoryKind(x,'ordinary','detailed',key);assert.equal(x.expenseMode,'detailed');
+ setCategoryPlans(x,100000,0,key);assert.equal(x.temporary,true);assert.equal(x.expenseMode,'general');assert.deepEqual(x.details,entries);
+ const saved=JSON.parse(JSON.stringify(s));assert.equal(month(saved,date).cats.find(c=>c.id===x.id).temporary,true);
+ assert.ok(!month(saved,'2027-02-01').cats.some(c=>c.id===x.id));
+ assert.ok(!resetMonthAccounting(s,date).months[key].cats.some(c=>c.id===x.id));
+ assert.equal(spentFor(x),12900);
+});
+test('zero monthly plan alone does not convert, and unconfigured starter categories retain their editable types',()=>{
+ const s=fixture(),m=month(s,date),x=m.cats.find(c=>c.id==='h1');
+ assert.equal(x.target,null);assert.equal(x.expenseMode,'detailed');assert.equal(x.temporary,undefined);
+ setCategoryPlans(x,0,10000,key);assert.equal(x.temporary,undefined);assert.equal(x.expenseMode,'detailed');
+ setCategoryPlans(x,0,0,key);assert.equal(x.temporary,true);assert.equal(x.expenseMode,'general');
+});
+test('rollover recognizes zero plans on a source month that has not been opened in this app version',()=>{
+ const s=fixture(),m=s.months[key],x=m.cats.find(c=>c.id==='u0');
+ x.target=0;x.budget=10000;const prior=structuredClone(m);
+ assert.ok(!month(s,'2027-02-01').cats.some(c=>c.id===x.id));assert.deepEqual(m,prior);
+});

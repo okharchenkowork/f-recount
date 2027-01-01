@@ -1,4 +1,4 @@
-import {uid,validate,initialState} from './finance.js';
+import {uid,validate,initialState,normalizeTemporaryCategory} from './finance.js';
 
 // Public OAuth Client ID only. Never place a client secret or access token here.
 export const GOOGLE_CLIENT_ID = '271882402980-ed3949bj1kg8pn625a879slb595fqd4h.apps.googleusercontent.com';
@@ -22,7 +22,13 @@ export function hasLocalEdits(state){
  const keys=['settings','storages','buffer','savings'];
  if(keys.some(k=>JSON.stringify(state[k])!==JSON.stringify(defaults[k])))return true;
  const empty=Object.values(defaults.months)[0];
- return Object.values(state.months).some(m=>JSON.stringify(m)!==JSON.stringify(empty));
+ // Earlier versions represented unconfigured starter plans as numeric zero.
+ // Recognize those exact pristine snapshots too, including the derived flags.
+ const old=structuredClone(empty);
+ for(const c of old.cats)if(c.target===null)c.target=0;
+ const normalized=structuredClone(old);normalized.cats.forEach(normalizeTemporaryCategory);
+ const pristine=[empty,old,normalized].map(m=>JSON.stringify(m));
+ return Object.values(state.months).some(m=>!pristine.includes(JSON.stringify(m)));
 }
 
 export function isSameAccount(expected,actual){return !expected||expected===actual;}

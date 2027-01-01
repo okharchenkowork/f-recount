@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Ordinary categories with an entered zero overall plan automatically become temporary, including existing categories on reopening; a positive overall plan restores permanent status. Preserve existing spending, detailed records, and the dynamic-category formula. Unconfigured starter plans remain unset until edited.
+- Suppressed the native tap flash on both temporary-category input rows.
+
 ## v1.2.0 — 2027-01-01
 
 - Swipe a folder left to create a temporary, general-expense category with a name and monthly plan only. It participates in the monthly totals with a zero overall plan, is restricted in the category editor, becomes permanent when a positive overall plan is saved, and is removed from the selected month on manual monthly reset. Temporary categories do not carry into a new month.
