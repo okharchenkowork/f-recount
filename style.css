@@ -20,7 +20,7 @@
 .balance-spacer{visibility:hidden;pointer-events:none}
 .balance-buffer{font:inherit;color:var(--theme-on-page,#fff);background:transparent;padding:0;border:0;border-radius:0;line-height:inherit;vertical-align:baseline}
 .balance-buffer.separate{color:var(--theme-hero-green,#87e4b9)}
-.balance-storages .store small{min-height:23px}
+.balance-storages .store small{min-height:18px}
 
 /* One shared card for the operations heading, controls and entries. */
 .operations-card .section-head{margin:0 0 8px}
@@ -50,8 +50,9 @@
 #app:has(.income-card.income-resizing){overflow-anchor:none}
 
 /* The three storage cards share centered labels and balances. */
-.balance-storages .store{text-align:center}
+.balance-storages .store{text-align:center;padding-block:8px}
 .balance-storages .store small{justify-content:center}
+.balance-storages .store strong{margin-top:4px}
 
 /* A clear, scoped layout for income source and hashtag details. */
 .modal .income-detail-total{display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--theme-summary-box,#f2ebfb);border-radius:18px;padding:13px 12px;margin:8px 0 16px}
