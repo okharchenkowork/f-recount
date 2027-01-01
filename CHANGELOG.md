@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased
+## v1.2.0 — 2027-01-01
 
 - Swipe a folder left to create a temporary, general-expense category with a name and monthly plan only. It participates in the monthly totals with a zero overall plan, is restricted in the category editor, becomes permanent when a positive overall plan is saved, and is removed from the selected month on manual monthly reset. Temporary categories do not carry into a new month.
 - Swipe a category right to close the remaining monthly expense and swipe again to undo the closure, restoring the previous manual amount without modifying detailed records. The undo is invalidated if the recorded amount or monthly plan is subsequently changed.
-- Validation: 75 automated tests and a synthetic mobile touch workflow covering creation, keyboard switching, closing, undo, restricted metadata and conversion.
+- Compact folder-move arrow beside the edit icon in the category catalogue; corrected read-only temporary category metadata typography across all themes.
+- Simplified savings filtering to ascending/descending alphabetical order and currency, with ascending as the default; no savings are hidden by name selection.
+- Validation: 76 automated tests and synthetic mobile checks covering temporary category creation, keyboard switching, closing, undo, metadata, conversion, folder moves and savings sorting.
+
+Rollback snapshot: [v1.1.0](https://github.com/okharchenkowork/f-recount/releases/tag/v1.1.0).
 
 ## v1.1.0 — 2027-01-01
 
