@@ -128,24 +128,28 @@ function unlockModalPage(){
 // the panel moves independently without animating the blur radius or page.
 const modalShade=document.createElement('div');
 modalShade.className='modal-shade';modalShade.setAttribute('aria-hidden','true');
-overlay.prepend(modalShade);
+const modalFullSurface=document.createElement('div');
+modalFullSurface.className='modal-full-surface';modalFullSurface.setAttribute('aria-hidden','true');
+overlay.prepend(modalShade,modalFullSurface);
 let expenseSheetMotion=[],expenseSheetGeneration=0,expenseSheetClosing=false;
 const expenseMotionAllowed=()=>typeof modal.animate==='function'&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sheetMotionActive=()=>expenseSheetMotion.some(a=>a.pending||a.playState==='running');
-const sheetTravel=height=>Math.min(height,220,Math.max(36,height*.32));
-const sheetDuration=height=>height>=window.innerHeight*.7?520:height>=window.innerHeight*.4?410:300;
+// A single motion profile: equal average travel speed, with a capped
+// distance so a full-height sheet does not have to cross the whole screen.
+const sheetTravel=height=>Math.min(220,Math.max(100,height*.32));
+const sheetDuration=height=>Math.round(sheetTravel(height)*4);
 const sheetEase='cubic-bezier(.22,.72,.24,1)';
 function stopExpenseSheetMotion(){
  expenseSheetGeneration++;
  for(const animation of expenseSheetMotion)animation.cancel();
- expenseSheetMotion=[];expenseSheetClosing=false;modal.inert=false;textPad.inert=false;modal.style.removeProperty('height');
+ expenseSheetMotion=[];expenseSheetClosing=false;modal.inert=false;textPad.inert=false;modal.style.removeProperty('height');overlay.classList.remove('modal-moving');
 }
 function finishModalMotion(animations,generation){
- expenseSheetMotion=animations;
+ expenseSheetMotion=animations;if(animations.length)overlay.classList.add('modal-moving');
  Promise.allSettled(animations.map(a=>a.finished)).then(()=>{
   if(expenseSheetGeneration!==generation)return;
   expenseSheetMotion=[];for(const a of animations)a.cancel();
-  scheduleTextCaret();
+  overlay.classList.remove('modal-moving');scheduleTextCaret();
  });
 }
 function finishModalClose(){
@@ -156,25 +160,27 @@ function finishModalClose(){
 }
 function closeModal(immediate=false){
  if(expenseSheetClosing&&immediate!==true)return;
- const full=overlay.classList.contains('category-editor-full'),sheet=overlay.classList.contains('expense-sheet');
- if(immediate===true||overlay.hidden||(!sheet&&!full)||!expenseMotionAllowed()){
+ if(immediate===true||overlay.hidden||!expenseMotionAllowed()){
   finishModalClose();return
  }
  const height=modal.getBoundingClientRect().height,computed=getComputedStyle(modal);
  const transform=computed.transform==='none'?'translate3d(0,0,0)':computed.transform;
- const opacity=Number(computed.opacity),shadeOpacity=Number(getComputedStyle(modalShade).opacity);
- stopExpenseSheetMotion();expenseSheetClosing=true;modal.inert=true;textPad.inert=true;
+ const opacity=Number(computed.opacity),shadeOpacity=Number(getComputedStyle(modalShade).opacity),surfaceOpacity=Number(getComputedStyle(modalFullSurface).opacity);
+ const separatePad=!textPad.hidden&&textPad.parentElement===overlay,padStyle=separatePad?getComputedStyle(textPad):null;
+ const padTransform=padStyle?.transform==='none'?'translate3d(0,0,0)':padStyle?.transform,padOpacity=Number(padStyle?.opacity||1);
+ stopExpenseSheetMotion();overlay.classList.add('modal-moving');expenseSheetClosing=true;modal.inert=true;textPad.inert=true;
  // If the list was mid-resize, freeze its current height just once.
  modal.style.height=height+'px';
  textCaret.hidden=true;textHighlight.hidden=true;
- const generation=expenseSheetGeneration,duration=Math.round(sheetDuration(height)*.8);
+ const generation=expenseSheetGeneration,duration=sheetDuration(height);
  const options={duration,easing:'cubic-bezier(.35,0,.7,1)',fill:'forwards'};
  const slide=modal.animate([{transform},{transform:`translate3d(0,${sheetTravel(height)}px,0)`}],options);
- const panelFade=modal.animate([{opacity},{opacity,offset:.5},{opacity:0}],{duration,easing:'ease-in-out',fill:'forwards'});
+ const panelFade=modal.animate([{opacity},{opacity,offset:.35},{opacity:0}],{duration,easing:'ease-in-out',fill:'forwards'});
  const shade=modalShade.animate([{opacity:shadeOpacity},{opacity:0}],{duration,easing:'ease-in-out',fill:'forwards'});
  expenseSheetMotion=[slide,panelFade,shade];
- if(!textPad.hidden&&textPad.parentElement===overlay)expenseSheetMotion.push(textPad.animate([{opacity:1},{opacity:0}],options));
- slide.finished.then(()=>{if(expenseSheetGeneration===generation)finishModalClose()},()=>{});
+ if(surfaceOpacity>0)expenseSheetMotion.push(modalFullSurface.animate([{opacity:surfaceOpacity},{opacity:0}],{duration:duration*.65,easing:'ease-in-out',fill:'forwards'}));
+ if(separatePad)expenseSheetMotion.push(textPad.animate([{transform:padTransform},{transform:'translate3d(0,'+sheetTravel(height)+'px,0)'}],options),textPad.animate([{opacity:padOpacity},{opacity:0}],options));
+ Promise.allSettled(expenseSheetMotion.map(a=>a.finished)).then(()=>{if(expenseSheetGeneration===generation)finishModalClose()});
 }
 function openModal(title,body,full=false){
  const visible=!overlay.hidden,wasClosing=expenseSheetClosing;
@@ -183,8 +189,14 @@ function openModal(title,body,full=false){
  const resize=full==='expense'&&wasSheet&&!wasClosing&&motion;
  const oldHeight=resize?modal.getBoundingClientRect().height:0;
  const modeChanged=visible&&(wasSheet!==(full==='expense')||wasFull!==(full===true));
- const enter=motion&&(!visible||wasClosing||modeChanged);
+ const oldTransform=visible?getComputedStyle(modal).transform:'none',oldOpacity=visible?Number(getComputedStyle(modal).opacity):.96;
+ const wasMoving=visible&&sheetMotionActive()&&oldTransform!=='none'&&oldTransform!=='matrix(1, 0, 0, 1, 0, 0)';
+ const hadSeparatePad=visible&&!textPad.hidden&&textPad.parentElement===overlay;
+ const oldPadTransform=hadSeparatePad?getComputedStyle(textPad).transform:'none';
+ const oldPadOpacity=hadSeparatePad?Number(getComputedStyle(textPad).opacity):.96;
+ const enter=motion&&(!visible||wasClosing||modeChanged||wasMoving);
  const shadeFrom=visible?Number(getComputedStyle(modalShade).opacity):0;
+ const surfaceFrom=visible?Number(getComputedStyle(modalFullSurface).opacity):0;
  stopPageMotion();
  stopExpenseSheetMotion();
  hideTextPad();
@@ -195,30 +207,46 @@ function openModal(title,body,full=false){
  modal.innerHTML=`<button class="close" aria-label="Закрыть" data-action="close">×</button><h2 id="modal-title">${esc(title)}</h2>${body}`;
  if(full==='expense')arrangeExpenseSheet();
  prepareTextFields();overlay.hidden=false;tg?.BackButton?.show?.();modal.scrollTop=0;updateModalViewport();
- if(enter||resize){
+ if(motion){
   const generation=expenseSheetGeneration;
   // Measure after the caller completes the header, fields and keyboard,
   // before the first paint. No per-frame layout for entering/leaving.
   queueMicrotask(()=>{
    if(expenseSheetGeneration!==generation||overlay.hidden)return;
    const height=modal.offsetHeight,animations=[];
+   const separatePad=!textPad.hidden&&textPad.parentElement===overlay;
    if(enter){
-    const sheet=full===true||full==='expense',duration=sheet?sheetDuration(height):240;
-    const distance=sheet?sheetTravel(height):12;
-    animations.push(modal.animate([{transform:`translate3d(0,${distance}px,0)`},{transform:'translate3d(0,0,0)'}],{duration,easing:sheetEase,fill:'both'}));
-    // Make the panel opaque well before its motion ends. Long translucent
-    // overlaps of two text-heavy screens look like ghosted duplicate text.
-    animations.push(modal.animate([{opacity:sheet ? .55 : .45},{opacity:1}],{duration:sheet?140:180,easing:'ease-out',fill:'both'}));
-    if(shadeFrom<1||!visible)animations.push(modalShade.animate([{opacity:shadeFrom},{opacity:1}],{duration:sheet?Math.min(360,duration):220,easing:'ease-out',fill:'both'}));
+    const duration=sheetDuration(height),distance=sheetTravel(height);
+    const resume=visible&&!modeChanged&&(wasClosing||wasMoving);
+    const from=resume&&oldTransform!=='none'?oldTransform:'translate3d(0,'+distance+'px,0)';
+    const options={duration,easing:sheetEase,fill:'both'};
+    animations.push(modal.animate([{transform:from},{transform:'translate3d(0,0,0)'}],options));
+    // Avoid ghosted text; keep the panel nearly opaque as it rises.
+    animations.push(modal.animate([{opacity:resume?oldOpacity:.96},{opacity:1}],{duration:Math.min(260,duration),easing:'ease-out',fill:'both'}));
+    if(separatePad){
+     const padFrom=resume&&hadSeparatePad&&oldPadTransform!=='none'?oldPadTransform:from;
+     animations.push(textPad.animate([{transform:padFrom},{transform:'translate3d(0,0,0)'}],options));
+     animations.push(textPad.animate([{opacity:resume&&hadSeparatePad?oldPadOpacity:.96},{opacity:1}],{duration:Math.min(260,duration),easing:'ease-out',fill:'both'}));
+    }
+    if(shadeFrom<1||!visible)animations.push(modalShade.animate([{opacity:shadeFrom},{opacity:1}],{duration:Math.min(540,duration),easing:sheetEase,fill:'both'}));
    }else if(resize){
-    // Internal list/form changes truly have different heights. Measure the
-    // destination once and avoid sliding the entire sheet again.
+    // Internal list/form changes use one height transition; the backdrop
+    // remains stationary and the entire panel does not replay its entrance.
     const newHeight=modal.getBoundingClientRect().height,difference=Math.abs(oldHeight-newHeight);
-    const duration=Math.min(470,Math.max(250,250+difference*.35));
+    const duration=Math.min(760,Math.max(400,400+difference*.6));
     if(difference>1)animations.push(modal.animate([{height:oldHeight+'px'},{height:newHeight+'px'}],{duration,easing:sheetEase}));
-    for(const section of modal.children)animations.push(section.animate([{opacity:.65},{opacity:1}],{duration:Math.min(200,duration),easing:'ease-out',fill:'backwards'}));
-    if(shadeFrom<1)animations.push(modalShade.animate([{opacity:shadeFrom},{opacity:1}],{duration:180,easing:'ease-out',fill:'both'}));
+    const body=modal.querySelector('.expense-sheet-body');
+    if(body)animations.push(body.animate([{opacity:.94},{opacity:1}],{duration:Math.min(280,duration),easing:'ease-out',fill:'both'}));
+   }else if(separatePad&&!hadSeparatePad){
+    const duration=sheetDuration(textPad.offsetHeight);
+    animations.push(textPad.animate([{transform:'translate3d(0,'+sheetTravel(textPad.offsetHeight)+'px,0)'},{transform:'translate3d(0,0,0)'}],{duration,easing:sheetEase,fill:'both'}));
+    animations.push(textPad.animate([{opacity:.96},{opacity:1}],{duration:Math.min(260,duration),easing:'ease-out',fill:'both'}));
    }
+   if(!enter&&shadeFrom<1)animations.push(modalShade.animate([{opacity:shadeFrom},{opacity:1}],{duration:400,easing:sheetEase,fill:'both'}));
+   // A full-screen editor keeps its original safe-area surface at rest,
+   // but reveals the same blurred backdrop as the savings sheets in motion.
+   const surfaceTo=full===true?1:0;
+   if(surfaceFrom!==surfaceTo)animations.push(modalFullSurface.animate([{opacity:surfaceFrom},{opacity:surfaceFrom,offset:.45},{opacity:surfaceTo}],{duration:sheetDuration(height),easing:'ease-in-out',fill:'both'}));
    finishModalMotion(animations,generation);
   });
  }
@@ -1534,7 +1562,7 @@ async function connectDrive(){
 }
 async function checkDrive(){
  if(authBusy||meta.paused)return false;authBusy=true;
- try{const ok=await ensureAuth(true);if(authPending){showGoogle();return false}if(ok&&!conflict){await syncNow();if(!overlay.hidden&&modal.querySelector('#modal-title')?.textContent==='Синхронизация Google Drive')showGoogle();return true}
+ try{const ok=await ensureAuth(true);if(authPending){showGoogle();return false}if(ok&&!conflict){await syncNow();if(!overlay.hidden&&!expenseSheetClosing&&modal.querySelector('#modal-title')?.textContent==='Синхронизация Google Drive')showGoogle();return true}
  if(!ok&&meta.accountId)lastSyncLabel='Google не подключён; локальная база сохранена';render();return false
  }catch(e){lastSyncLabel=e.message;render();return false}finally{authBusy=false}
 }
@@ -1606,7 +1634,7 @@ async function refreshAll(){if(refreshing)return;const startedDay=localDay(),sta
   refreshing=false;finishRefreshFeedback(success);render();
  }}
 let dailyBackups=[],dailyBackupAccount=null,backupView=0,restoringBackup=false;
-const backupsOpen=()=>!overlay.hidden&&modal.querySelector('#modal-title')?.textContent==='Резервные копии';
+const backupsOpen=()=>!overlay.hidden&&!expenseSheetClosing&&modal.querySelector('#modal-title')?.textContent==='Резервные копии';
 function backupDateLabel(date){return date.split('-').reverse().join('.')}
 async function showDailyBackups(){
  const view=++backupView;
@@ -1629,7 +1657,7 @@ function showDailyBackupConfirm(id){
  if(!ref||!account||account!==meta.accountId||meta.paused)throw Error('Откройте список копий заново.');
  const expected=state,version=mutationVersion,base=meta.base,view=backupView;
  openModal('Восстановить резервную копию',`<p class="reset-warning">Заменить текущие данные копией за ${esc(backupDateLabel(ref.date))}?</p><p class="small-note">Восстановление заменит текущую базу, включая настройки и данные всех месяцев. Текущая версия сохранится в истории, токен Monobank и сами резервные копии не изменятся.</p>${resetConfirmationControls('Сдвиньте для восстановления →','Подтверждение восстановления копии','daily-backups')}`);
- const track=modal.querySelector('.reset-swipe'),active=()=>backupView===view&&!overlay.hidden&&modal.contains(track);
+ const track=modal.querySelector('.reset-swipe'),active=()=>backupView===view&&!overlay.hidden&&!expenseSheetClosing&&modal.contains(track);
  bindResetSwipe(()=>restoreDailyBackup(ref,account,expected,version,base,active));
 }
 async function restoreDailyBackup(ref,account,expected,version,base,active){
@@ -1716,7 +1744,7 @@ function bindResetSwipe(confirmReset){
  let drag=null,progress=0,done=false;
  const travel=()=>Math.max(1,track.clientWidth-handle.offsetWidth-8);
  const update=p=>{progress=Math.max(0,Math.min(1,p));track.style.setProperty('--reset-slide',progress*travel()+'px');track.setAttribute('aria-valuenow',String(Math.round(progress*100)));track.setAttribute('aria-valuetext',progress>=.95?'Готово к подтверждению':'Сдвиньте вправо')};
- const finish=async()=>{if(done||overlay.hidden||!modal.contains(track)||progress<.95)return;done=true;try{await confirmReset()}catch(e){if(!overlay.hidden&&modal.contains(track)){notice(e.message||'Не удалось выполнить действие');done=false;update(0)}}};
+ const finish=async()=>{if(done||overlay.hidden||expenseSheetClosing||!modal.contains(track)||progress<.95)return;done=true;try{await confirmReset()}catch(e){if(!overlay.hidden&&modal.contains(track)){notice(e.message||'Не удалось выполнить действие');done=false;update(0)}}};
  handle.addEventListener('pointerdown',e=>{
   if(done||drag||!e.isPrimary||e.button!==0)return;
   e.preventDefault();update(0);drag={id:e.pointerId,x:e.clientX,y:e.clientY};track.classList.add('dragging');
