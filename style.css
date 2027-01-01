@@ -193,9 +193,12 @@ body{overscroll-behavior-y:none}
 .balance-hero .funds-summary{padding-bottom:20px}
 
 /* Appearance controls share the existing menu row alignment. */
-.appearance-row{cursor:pointer}
+.appearance-row{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .appearance-row>span{flex:1 1 auto;min-width:0}
 .appearance-row select{flex:0 1 auto;width:auto;max-width:54%;min-width:0;margin:0;padding:2px 0;border:0;border-radius:0;background:transparent;color:var(--muted);font-size:13px;text-align:right;text-align-last:right;cursor:pointer;text-overflow:ellipsis}
+/* Native picker opens without the generic rectangular focus ring. */
+.appearance-row select{-webkit-tap-highlight-color:transparent}
+.appearance-row select:focus,.appearance-row select:focus-visible,.appearance-row select:active{outline:none;box-shadow:none;background:transparent}
 .appearance-row select option{background:var(--surface);color:var(--ink);text-align:left}
 
 /* Reference iPhone: 390pt-wide screenshot, 328pt keyboard, four 43pt rows.
