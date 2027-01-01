@@ -673,7 +673,10 @@ function header(title,deferred=false){
  const refresh=`<button class="icon-btn" data-action="refresh" aria-label="Обновить" ${refreshing?'disabled':''}>${ico('refresh')}</button>`;
  return `<header class="head${deferred?' saving-head':!balance?' no-header-action':''}"><div><h1>${esc(title)}</h1>${balance?`<div class="subtle">${balanceRefreshHeader()}</div>`:''}</div>${deferred?`<div class="head-actions">${button(ico('plus'),'saving-add','icon-btn','aria-label="Добавить накопление"')}${button(ico('link'),'saving-link-menu','icon-btn','aria-label="Связать с Monobank"')}${refresh}</div>`:balance?refresh:''}</header>`;
 }
-function diff(c){let d=c.difference;return `<button class="difference ${d>0?'green':d===0?'zero':''}" data-action="difference"><span>Разница</span><strong>${fmt(d,'UAH',currency(),true)}</strong></button>`}
+function diff(c){const d=c.difference,code=currency(),n=moneyIn(d,'UAH',code,state.rates);
+ // Use the displayed precision for the badge only; keep the actual difference for accounting.
+ const zero=n===null?d===0:Math.abs(n)<.5*10**-(showCents(code)?2:0);
+ return `<button class="difference ${zero?'zero':d>0?'green':''}" data-action="difference"><span>Разница</span><strong>${fmt(d,'UAH',currency(),true)}</strong></button>`}
 // Shared pager motion for the balance and income dots, and future dot pagers.
 const PAGER_MOTION=Object.freeze({
  dotsMs:240,dotsEase:'cubic-bezier(.4,0,.2,1)',
