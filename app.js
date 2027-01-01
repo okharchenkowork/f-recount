@@ -1464,7 +1464,7 @@ function showCategoryEditor(scroll=0){
  const tabs=`<div class="category-editor-tabs" role="tablist" aria-label="Редактор">${[['edit','Изменить'],['move','Переместить']].map(([tab,name])=>`<button role="tab" aria-selected="${editorTab===tab}" data-action="category-editor-tab" data-tab="${tab}" class="${editorTab===tab?'active':''}">${name}</button>`).join('')}</div>`;
  const categoryRow=(x,child=false)=>{
   const desc=x.temporary===true?'Временная · Общий расход':x.food?'Динамическая':x.expenseMode==='detailed'?'Обычная · Подробные':'Обычная · Общий расход';
-  if(edit)return `<div class="category-editor-row ${child?'editor-child':''}"><div class="category-editor-copy"><button class="category-editor-name" data-action="category-name" data-id="${esc(x.id)}"><span><b>${esc(x.name)}</b><small>${desc}</small></span>${ico('edit')}</button><select aria-label="Папка: ${esc(x.name)}" data-category-folder="${esc(x.id)}">${folderOptions(m,x.section||'')}</select></div></div>`;
+  if(edit)return `<div class="category-editor-row ${child?'editor-child':''}"><div class="category-editor-copy"><button class="category-editor-name" data-action="category-name" data-id="${esc(x.id)}"><span><b>${esc(x.name)}</b><small>${desc}</small></span>${ico('edit')}</button><span class="category-folder-picker">${ico('down')}<select aria-label="Папка: ${esc(x.name)}" title="Выбрать папку" data-category-folder="${esc(x.id)}">${folderOptions(m,x.section||'')}</select></span></div></div>`;
   return `<div class="category-editor-row" data-editor-item="${esc(inside?x.id:'c:'+x.id)}">${editorGrip(x.name)}<div class="category-editor-name editor-move-label"><span><b>${esc(x.name)}</b></span></div></div>`;
  };
  const folderRow=name=>{
