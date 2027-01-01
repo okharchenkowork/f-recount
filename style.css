@@ -837,3 +837,6 @@ html.pager-scroll-settling,html.pager-scroll-settling body,html.pager-scroll-set
 /* Prevent the WebKit tap flash on both entire temporary-category fields,
    including their text labels. Preserve the existing thin active-field border. */
 .modal .temporary-sheet-body .income-entry-field,.modal .temporary-sheet-body .income-entry-field *{-webkit-tap-highlight-color:transparent}
+
+/* Exactly zero remaining in an individual expense row: match its caption. */
+.category-card .category-zero-remainder .category-copy>b,.category-card .category-zero-remainder .category-amount{color:var(--muted)}
