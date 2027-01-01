@@ -262,7 +262,8 @@ export function setDynamicSpent(c,total){
 
 // Both plans are stored in minor units. Food keeps its existing daily formula.
 export function setCategoryPlans(c,monthly,target,key){
- if(!Number.isSafeInteger(monthly)||monthly<0||!Number.isSafeInteger(target)||target<0)throw Error('Проверьте суммы планов');
+ const keepUnset=target===null&&!c.food&&c.target==null&&c.temporary!==true;
+ if(!Number.isSafeInteger(monthly)||monthly<0||(!keepUnset&&(!Number.isSafeInteger(target)||target<0)))throw Error('Проверьте суммы планов');
  if(c.swipeClose&&monthly!==budgetFor(c,key))delete c.swipeClose;
  if(c.food){
   if(monthly!==budgetFor(c,key)){

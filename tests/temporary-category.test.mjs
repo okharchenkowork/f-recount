@@ -66,3 +66,13 @@ test('rollover recognizes zero plans on a source month that has not been opened 
  x.target=0;x.budget=10000;const prior=structuredClone(m);
  assert.ok(!month(s,'2027-02-01').cats.some(c=>c.id===x.id));assert.deepEqual(m,prior);
 });
+
+test('editing only a monthly plan preserves an unconfigured overall plan and detailed expenses',()=>{
+ const s=fixture(),m=month(s,date),x=m.cats.find(c=>c.id==='h1');
+ x.details=[{id:'d',date,amount:12500}];setCategoryPlans(x,50000,null,key);
+ assert.equal(x.target,null);assert.equal(x.expenseMode,'detailed');assert.equal(spentFor(x),12500);
+ assert.equal(month(s,'2027-02-01').cats.find(c=>c.id===x.id).expenseMode,'detailed');
+ assert.ok(resetMonthAccounting(s,date).months[key].cats.find(c=>c.id===x.id));
+ setCategoryPlans(x,50000,0,key);assert.equal(x.temporary,true);assert.equal(spentFor(x),12500);
+ assert.throws(()=>setCategoryPlans(x,50000,null,key));
+});
